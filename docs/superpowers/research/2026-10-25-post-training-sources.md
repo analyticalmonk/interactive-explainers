@@ -63,9 +63,21 @@ WebFetch; its o1 RL-scaling sentence is cited from search results quoting the po
   pretraining." Source: https://arxiv.org/abs/2305.11206 (Zhou et al., 2023)
 - Tulu 3 SFT used 939,344 prompts (Table 7 "# Prompts used in SFT"); total prompt pool
   23,327,961. Source: https://arxiv.org/abs/2411.15124 Table 7
-- Distillation is SFT: DeepSeek-R1 distilled models were made by fine-tuning base models
-  (e.g. Qwen2.5-Math-1.5B, -7B) "for 2-3 epochs using the 800k data" generated with R1.
-  Source: https://arxiv.org/abs/2501.12948 Supplementary B.4.3
+- Llama 3 SFT loss: "we finetune the pre-trained language model using a standard cross
+  entropy loss on the target tokens (while masking loss on prompt tokens)." Iterative
+  rounds: "we apply the above methods in six rounds. In each cycle, we collect new
+  preference annotations and SFT data, sampling synthetic data from the latest models."
+  Source: https://arxiv.org/abs/2407.21783 §4.1.3, §4.1.6
+- Distillation is SFT: DeepSeek-R1 distilled models were made by fine-tuning smaller
+  models (Qwen2.5-Math-1.5B/7B, Qwen2.5-14B/32B, Llama-3.1-8B, Llama-3.3-70B-Instruct)
+  "for 2-3 epochs using the 800k data" generated with R1.
+  Source: https://arxiv.org/abs/2501.12948 Supplementary B.4.3, Table 6
+- DeepSeek-R1 second RL stage: "a combination of reward signals": rule-based rewards for
+  reasoning data, "For general data, we utilize reward models".
+  Source: https://arxiv.org/abs/2501.12948 §3.2.2
+- InstructGPT labeler agreement: "training labelers agree with each-other 72.6 ± 1.5% of
+  the time". RM initialized "from the SFT model with the final unembedding layer removed".
+  Source: https://arxiv.org/abs/2203.02155 §3.4, §3.5
 - Llama 3 rejection sampling: "for each prompt collected during human annotation ... we
   sample K (typically between 10 and 30) outputs from the latest chat model policy ... and
   use our reward model to select the best candidate"; the selected responses become SFT

@@ -1,0 +1,2902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Post-Training, Untangled: SFT, DPO, RL, and Where Fine-Tuning Fits</title>
+<meta name="description" content="Is post-training just fine-tuning with a new name? An interactive onboarding to SFT, DPO, RL, LoRA, and who post-trains models now.">
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================
+   CSS CUSTOM PROPERTIES
+   ============================================ */
+:root {
+  --bg: #fff;
+  --bg-warm: #f8f7f5;
+  --bg-code: #f3f2ef;
+  --text: rgba(0, 0, 0, 0.82);
+  --text-secondary: rgba(0, 0, 0, 0.56);
+  --text-tertiary: rgba(0, 0, 0, 0.38);
+  --border: rgba(0, 0, 0, 0.08);
+  --border-light: rgba(0, 0, 0, 0.05);
+
+  /* Learning-signal colors, used consistently in prose and figures */
+  --sig-pre: #6B7280;
+  --sig-pre-light: #F3F4F6;
+  --sig-pre-border: #D1D5DB;
+
+  --sig-demo: #2563EB;
+  --sig-demo-light: #EFF6FF;
+  --sig-demo-border: #BFDBFE;
+
+  --sig-pref: #D97706;
+  --sig-pref-light: #FFFBEB;
+  --sig-pref-border: #FDE68A;
+
+  --sig-rl: #059669;
+  --sig-rl-light: #ECFDF5;
+  --sig-rl-border: #A7F3D0;
+
+  --warn: #B91C1C;
+  --warn-light: #FEF2F2;
+
+  --accent: #BE123C;
+  --accent-light: #FFF1F2;
+  --accent-border: #FECDD3;
+  --link: #9F1239;
+
+  /* Typography */
+  --font-serif: 'Crimson Pro', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+
+  /* Spacing */
+  --content-width: 720px;
+  --sidebar-width: 220px;
+  --gap: 2rem;
+}
+
+/* ============================================
+   RESET & BASE
+   ============================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  scroll-behavior: smooth;
+  font-size: 18px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 1.75;
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* ============================================
+   SITE HEADER
+   ============================================ */
+.site-header {
+  border-bottom: 1px solid var(--border);
+  padding: 16px 0;
+}
+
+.site-header-inner {
+  max-width: calc(var(--sidebar-width) + var(--content-width) + 6rem);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+}
+
+.site-title {
+  font-family: var(--font-sans);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  letter-spacing: -0.01em;
+}
+
+.site-nav a {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.site-nav a:hover { color: var(--text); }
+
+/* ============================================
+   LAYOUT
+   ============================================ */
+.page-wrapper {
+  display: flex;
+  max-width: calc(var(--sidebar-width) + var(--content-width) + 6rem);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.sidebar {
+  width: var(--sidebar-width);
+  flex-shrink: 0;
+  padding-right: 2.5rem;
+}
+
+.sidebar-inner {
+  position: sticky;
+  top: 2rem;
+  padding-top: 6rem;
+}
+
+.sidebar nav a {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  text-decoration: none;
+  padding: 0.35rem 0;
+  padding-left: 0.85rem;
+  border-left: 2px solid transparent;
+  transition: all 0.2s ease;
+  letter-spacing: 0.02em;
+}
+
+.sidebar nav a:hover { color: var(--text-secondary); }
+
+.sidebar nav a.active {
+  color: var(--text);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+
+.sidebar nav a.sub {
+  padding-left: 1.6rem;
+  font-size: 0.67rem;
+}
+
+.content {
+  flex: 1;
+  max-width: var(--content-width);
+  min-width: 0;
+  padding-bottom: 6rem;
+}
+
+/* ============================================
+   TYPOGRAPHY
+   ============================================ */
+h1 {
+  font-family: var(--font-serif);
+  font-size: 2.8rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-bottom: 1rem;
+  color: var(--text);
+}
+
+h2 {
+  font-family: var(--font-serif);
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 4.5rem;
+  margin-bottom: 1.25rem;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+}
+
+p { margin-bottom: 1.25rem; }
+
+.lead {
+  font-size: 1.13rem;
+  font-weight: 300;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.meta {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-light);
+}
+
+strong { font-weight: 600; }
+em { font-style: italic; }
+
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  background: var(--bg-code);
+  padding: 0.15em 0.4em;
+  border-radius: 3px;
+}
+
+.code-block {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.65;
+  padding: 1.1rem 1.4rem;
+  margin: 1.4rem 0;
+  background: #26232B;
+  color: #E8E4DC;
+  border-radius: 6px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.code-block .cm { color: #8C857D; }
+.code-block .demo { color: #93C5FD; }
+.code-block .pref { color: #FCD34D; }
+.code-block .rl { color: #6EE7B7; }
+.code-block .key { color: #F9A8D4; }
+
+/* Inline signal chips */
+.sig {
+  font-family: var(--font-sans);
+  font-size: 0.72em;
+  font-weight: 600;
+  padding: 0.12em 0.5em;
+  border-radius: 3px;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.sig.pre { color: var(--sig-pre); background: var(--sig-pre-light); }
+.sig.demo { color: var(--sig-demo); background: var(--sig-demo-light); }
+.sig.pref { color: var(--sig-pref); background: var(--sig-pref-light); }
+.sig.rl { color: var(--sig-rl); background: var(--sig-rl-light); }
+
+/* ============================================
+   HEADER
+   ============================================ */
+.article-header {
+  padding-top: 5rem;
+  margin-bottom: 3rem;
+}
+
+.article-header .overline {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  margin-bottom: 1rem;
+}
+
+/* ============================================
+   INTERACTIVE FIGURES
+   ============================================ */
+.figure {
+  margin: 2.5rem 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.figure-canvas-wrap {
+  position: relative;
+  width: 100%;
+  background: #fff;
+}
+
+.figure-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.figure-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  background: var(--bg-warm);
+  border-top: 1px solid var(--border-light);
+  flex-wrap: wrap;
+}
+
+.figure-caption {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-light);
+  line-height: 1.55;
+}
+
+.figure-label {
+  font-family: var(--font-sans);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  padding: 0.5rem 1rem 0;
+}
+
+button.ctrl-btn {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+button.ctrl-btn:hover {
+  background: var(--bg);
+  border-color: var(--text-tertiary);
+}
+
+button.ctrl-btn.active {
+  background: var(--text);
+  color: #fff;
+  border-color: var(--text);
+}
+
+button.ctrl-btn.primary {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+button.ctrl-btn.primary:hover { opacity: 0.9; }
+
+.ctrl-label {
+  font-family: var(--font-sans);
+  font-size: 0.67rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  letter-spacing: 0.03em;
+}
+
+.ctrl-separator {
+  width: 1px;
+  height: 1.2rem;
+  background: var(--border);
+  margin: 0 0.3rem;
+}
+
+.ctrl-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 200px;
+}
+
+.ctrl-slider .ctrl-value {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-secondary);
+  min-width: 2.8rem;
+  text-align: right;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  outline: none;
+  cursor: pointer;
+  flex: 1;
+  min-width: 100px;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+input[type="range"].chosen::-webkit-slider-thumb { background: var(--sig-rl); }
+input[type="range"].chosen::-moz-range-thumb { background: var(--sig-rl); }
+input[type="range"].rejected::-webkit-slider-thumb { background: var(--warn); }
+input[type="range"].rejected::-moz-range-thumb { background: var(--warn); }
+
+/* ============================================
+   EPIGRAPH & CALLOUT
+   ============================================ */
+.epigraph {
+  margin: 2rem 0;
+  padding: 0.5rem 0 0.5rem 1.4rem;
+  border-left: 3px solid var(--accent-border);
+  font-style: italic;
+  color: var(--text-secondary);
+  font-size: 1.05rem;
+}
+
+.epigraph cite {
+  display: block;
+  margin-top: 0.5rem;
+  font-style: normal;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
+  letter-spacing: 0.03em;
+}
+
+.callout {
+  margin: 2rem 0;
+  padding: 1.1rem 1.4rem;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-light);
+  border-radius: 0 6px 6px 0;
+  font-size: 0.96rem;
+}
+
+.callout p:last-child { margin-bottom: 0; }
+
+/* ============================================
+   FACT GRID
+   ============================================ */
+.fact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.8rem;
+  margin: 1.6rem 0;
+}
+
+.fact-card {
+  padding: 0.9rem 1rem;
+  background: var(--accent-light);
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  font-family: var(--font-sans);
+}
+
+.fact-card .num {
+  font-family: var(--font-serif);
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.1;
+  display: block;
+}
+
+.fact-card .label {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 0.2rem;
+  line-height: 1.4;
+}
+
+/* ============================================
+   THREE QUESTIONS
+   ============================================ */
+.q-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.9rem;
+  margin: 1.8rem 0;
+}
+
+.q-card {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.q-card strong {
+  display: block;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin-bottom: 0.4rem;
+}
+
+.q-card .q {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 0.4rem;
+  line-height: 1.3;
+}
+
+/* ============================================
+   SIGNAL CARDS (reward sources)
+   ============================================ */
+.signal-list {
+  margin: 1.6rem 0;
+  display: grid;
+  gap: 0.8rem;
+}
+
+.signal-item {
+  padding: 0.9rem 1.2rem;
+  border-radius: 6px;
+  border: 1px solid;
+  font-size: 0.96rem;
+  line-height: 1.6;
+}
+
+.signal-item.rl { background: var(--sig-rl-light); border-color: var(--sig-rl-border); }
+.signal-item.pref { background: var(--sig-pref-light); border-color: var(--sig-pref-border); }
+.signal-item strong { font-family: var(--font-sans); font-size: 0.8rem; letter-spacing: 0.02em; }
+.signal-item.rl strong { color: var(--sig-rl); }
+.signal-item.pref strong { color: var(--sig-pref); }
+
+/* ============================================
+   TABLES
+   ============================================ */
+.data-table {
+  margin: 1.5rem 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table th {
+  background: var(--bg-warm);
+  color: var(--text-secondary);
+  text-align: left;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.data-table td {
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--border-light);
+  vertical-align: top;
+  line-height: 1.5;
+}
+
+.data-table tr:last-child td { border-bottom: none; }
+.data-table td:first-child {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.data-table td:last-child { color: var(--text-secondary); }
+
+/* ============================================
+   DECISION ROWS
+   ============================================ */
+.decision {
+  margin: 1.6rem 0;
+}
+.decision-row {
+  display: grid;
+  grid-template-columns: 1.3fr 0.6fr 2fr;
+  gap: 1rem;
+  align-items: start;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--border-light);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+}
+.decision-row:last-child { border-bottom: none; }
+.decision-row .cond { font-weight: 600; color: var(--text); line-height: 1.45; }
+.decision-row .badge {
+  display: inline-block;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.25rem 0.55rem;
+  border-radius: 3px;
+  text-align: center;
+  color: #fff;
+}
+.badge.demo { background: var(--sig-demo); }
+.badge.pref { background: var(--sig-pref); }
+.badge.rl { background: var(--sig-rl); }
+.badge.pre { background: var(--sig-pre); }
+.decision-row .desc { color: var(--text-secondary); line-height: 1.5; }
+
+/* ============================================
+   FOOTER
+   ============================================ */
+.article-footer {
+  margin-top: 4rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+  line-height: 1.7;
+}
+
+.article-footer a { color: var(--link); }
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+@media (max-width: 1060px) {
+  .sidebar { display: none; }
+  .page-wrapper { padding: 0 1.25rem; }
+}
+
+@media (max-width: 600px) {
+  html { font-size: 16px; }
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.4rem; }
+  .article-header { padding-top: 3rem; }
+  .q-grid { grid-template-columns: 1fr; }
+  .fact-grid { grid-template-columns: repeat(2, 1fr); }
+  .decision-row { grid-template-columns: 1fr; gap: 0.3rem; }
+  .data-table td:first-child { white-space: normal; }
+  .figure-controls { gap: 0.4rem; }
+  .figure-canvas-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .figure-canvas-wrap canvas { min-width: 500px; }
+}
+
+/* ============================================
+   ANIMATIONS
+   ============================================ */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.article-header .overline { animation: slideInLeft 0.6s ease 0.1s both; }
+.article-header h1 { animation: fadeInUp 0.6s ease 0.2s both; }
+.article-header .lead { animation: fadeIn 0.8s ease 0.4s both; }
+.figure { animation: fadeInUp 0.5s ease both; }
+</style>
+<script data-goatcounter="https://analyticalmonk.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="site-header-inner">
+    <a href="../" class="site-title">Interactive Explainers</a>
+    <nav class="site-nav">
+      <a href="https://github.com/analyticalmonk/interactive-explainers">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="page-wrapper">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-inner">
+      <nav id="toc">
+        <a href="#intro">Is It Just Fine-Tuning?</a>
+        <a href="#claim">Two Words, Two Questions</a>
+        <a href="#fig-lens" class="sub">Three Lenses</a>
+        <a href="#sft">Imitation: SFT</a>
+        <a href="#fig-sft" class="sub">What SFT Trains On</a>
+        <a href="#preference">Comparison: Preferences</a>
+        <a href="#fig-dpo" class="sub">The DPO Loss</a>
+        <a href="#rl">Reward: RL</a>
+        <a href="#fig-grpo" class="sub">Try, Then Grade</a>
+        <a href="#recipes">Real Recipes</a>
+        <a href="#fig-recipes" class="sub">Side by Side</a>
+        <a href="#lora">Full Weights or an Adapter</a>
+        <a href="#who">Who Post-Trains Now</a>
+        <a href="#choose">Which One Do You Need?</a>
+      </nav>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="content">
+
+    <!-- HEADER -->
+    <header class="article-header" id="intro">
+      <div class="overline">Interactive Explainer</div>
+      <h1>Post-Training, Untangled:<br>SFT, DPO, RL, and Where Fine-Tuning Fits</h1>
+      <p class="lead">
+        Is post-training just fine-tuning with a new name? Half right. Every step
+        after pretraining keeps training existing weights, but the steps learn from
+        completely different signals: demonstrations, comparisons, and rewards.
+        Explore what SFT, DPO, and RL actually optimize, how real models stack them,
+        and why a legal AI company can now say it post-trained its own model.
+      </p>
+      <div class="meta">October 2026 &middot; 17 min read &middot; 5 figures</div>
+    </header>
+
+    <!-- SECTION 1: THE CLAIM -->
+    <section>
+      <p>
+        A claim comes up in almost every conversation about training LLMs:
+        post-training is just fine-tuning with a new name. It sounds cynical, and it
+        is about half right. The right half is mechanical. Every step that happens
+        after pretraining starts from trained weights and keeps running gradient
+        descent on new data, which is what fine-tuning has meant since at least
+        <a href="https://arxiv.org/abs/1801.06146">ULMFiT</a>, the 2018 paper titled
+        "Universal Language Model Fine-tuning." The papers behind today's methods use
+        the word freely. <a href="https://arxiv.org/abs/2203.02155">InstructGPT</a>
+        describes its reinforcement learning step as a way "to further fine-tune"
+        the model, and the <a href="https://arxiv.org/abs/2305.18290">DPO paper</a>
+        says its method "can fine-tune LMs to align with human preferences."
+      </p>
+      <p>
+        The wrong half is everything the word hides. "Fine-tuning" tells you the
+        weights keep training. It does not tell you what the model is learning
+        <em>from</em>, and that is where the methods differ completely. SFT copies
+        examples. Preference tuning learns from a judgment that response A beats
+        response B. Reinforcement learning lets the model generate its own attempts
+        and rewards the ones a checker accepts. Post-training is the name for
+        stacking these into a pipeline that turns a text predictor into an
+        assistant.
+      </p>
+
+      <div class="fact-grid">
+        <div class="fact-card"><span class="num">100x</span><div class="label">smaller InstructGPT still preferred to GPT-3</div></div>
+        <div class="fact-card"><span class="num">6</span><div class="label">rounds of SFT + DPO for Llama 3</div></div>
+        <div class="fact-card"><span class="num">939k</span><div class="label">SFT prompts in Tulu 3</div></div>
+        <div class="fact-card"><span class="num">77.9%</span><div class="label">AIME pass@1 from RL alone (R1-Zero)</div></div>
+      </div>
+
+      <p>
+        This explainer is an onboarding for engineers who know how neural networks
+        and LLMs are trained but find the post-training vocabulary a blur. We'll
+        sort the vocabulary into three questions, walk through each learning signal
+        with an interactive figure, look at the recipes real models used, and end
+        with who does this now (no longer just the labs) and how to tell which
+        method a problem needs.
+      </p>
+    </section>
+
+    <!-- SECTION 2: TWO WORDS, TWO QUESTIONS -->
+    <section>
+      <h2 id="claim">Two Words, Two Questions</h2>
+
+      <h3>What a Base Model Actually Does</h3>
+      <p>
+        Pretraining produces a <strong>base model</strong>: a network trained to
+        predict the next token of an enormous amount of text. Give a base model
+        "What is the capital of Australia?" and a perfectly plausible continuation
+        is another quiz question, because on the web that line often sits in a list
+        of quiz questions. The model has seen "Canberra" next to "capital of
+        Australia" many times. It just has no reason to treat your text as a
+        request. InstructGPT, the paper that set the template for modern
+        post-training, opens its abstract with the problem in one line:
+      </p>
+
+      <div class="epigraph">
+        "Making language models bigger does not inherently make them better at
+        following a user's intent."
+        <cite>Ouyang et al., "Training language models to follow instructions with human feedback" (2022)</cite>
+      </div>
+
+      <h3>Post-Training Is a Stage. Fine-Tuning Is a Technique.</h3>
+      <p>
+        Here is how the labs define the stage. The
+        <a href="https://arxiv.org/abs/2407.21783">Llama 3 report</a> uses
+        "post-training" to mean "any model training that happens outside of
+        pre-training." The <a href="https://arxiv.org/abs/2411.15124">Tulu 3
+        paper</a> calls it "the collection of techniques including instruction
+        tuning, reinforcement learning from human feedback, and other types of
+        finetuning." Notice that Tulu 3 uses fine-tuning to <em>define</em>
+        post-training. The two words answer different questions. Post-training
+        answers <em>when</em>: after pretraining, as the pipeline a model maker runs
+        before release. Fine-tuning answers <em>how</em>: keep training existing
+        weights.
+      </p>
+      <p>
+        A third question decides most of what the model actually learns, and
+        neither word answers it: what is the learning signal? Add one more question
+        that people often fold into "fine-tuning," how much of the model changes,
+        and you have the three questions that sort the whole vocabulary.
+      </p>
+
+      <div class="q-grid">
+        <div class="q-card">
+          <strong>Question 1</strong>
+          <span class="q">When, and by whom?</span>
+          Pretraining, then post-training by the model maker, then optionally more
+          training by you on a released model.
+        </div>
+        <div class="q-card">
+          <strong>Question 2</strong>
+          <span class="q">Learning from what?</span>
+          <span class="sig demo">demonstrations</span> (SFT),
+          <span class="sig pref">comparisons</span> (preference tuning), or
+          <span class="sig rl">rewards</span> (RL).
+        </div>
+        <div class="q-card">
+          <strong>Question 3</strong>
+          <span class="q">How much of the model?</span>
+          Every weight (full fine-tuning) or a small trained adapter such as LoRA.
+          Independent of the other two.
+        </div>
+      </div>
+
+      <p>
+        The figure below lays out one typical pipeline three ways. Switch lenses and
+        notice that the fine-tuning lens lights up every block after pretraining,
+        including the ones you would run yourself. That is the true half of the
+        claim. The signal lens shows what the word hides.
+      </p>
+
+      <!-- FIGURE 1: Three lenses -->
+      <div class="figure" id="fig-lens">
+        <div class="figure-label">Figure 1 - One Pipeline, Three Lenses</div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-lens" width="720" height="390"></canvas>
+        </div>
+        <div class="figure-controls">
+          <span class="ctrl-label">Lens:</span>
+          <button class="ctrl-btn lens-btn active" data-lens="stage">By stage</button>
+          <button class="ctrl-btn lens-btn" data-lens="signal">By signal</button>
+          <button class="ctrl-btn lens-btn" data-lens="ft">Is it fine-tuning?</button>
+        </div>
+        <div class="figure-caption">
+          The same eight blocks, sliced three ways. The stage lens groups them by when
+          they run and who runs them. The signal lens colors them by what the model
+          learns from. The fine-tuning lens marks every block that keeps training
+          existing weights. Hover or tap a block for details. The order follows the
+          common recipe (SFT, then preferences, then RL); real pipelines repeat and
+          reorder stages, as Figure 5 shows.
+        </div>
+      </div>
+
+      <p>
+        So the honest answer to "is post-training just fine-tuning?" is that
+        post-training is <em>made of</em> fine-tuning, the way a compiler is made of
+        passes. The word earns its keep because the pipeline has become long,
+        multi-stage, and mostly not plain imitation. Tulu 3 describes the shift
+        directly: early post-training "followed a standard recipe pioneered by
+        models like InstructGPT," and approaches have since moved "towards multiple
+        rounds of training, human data plus synthetic data, and multiple training
+        algorithms and objectives." Calling all of that "fine-tuning" is accurate
+        and unhelpful. The rest of this explainer takes the signals one at a time.
+      </p>
+    </section>
+
+    <!-- SECTION 3: SFT -->
+    <section>
+      <h2 id="sft">Imitation: Supervised Fine-Tuning</h2>
+
+      <p>
+        <span class="sig demo">demonstrations</span>
+        Supervised fine-tuning (SFT) is the step closest to pretraining, and the one
+        people usually mean when they say "fine-tuning." You collect
+        demonstrations: prompts paired with the response you wish the model had
+        written. Then you train on them with the same next-token cross-entropy loss
+        used in pretraining. The model is not learning a new objective. It is
+        learning a new distribution of text, the one where a request is followed by
+        a good answer to it.
+      </p>
+
+      <h3>The Loss Is the Pretraining Loss, on Fewer Tokens</h3>
+      <p>
+        There is one practical difference. SFT examples are wrapped in a chat
+        template that marks who is speaking, and the loss is usually computed only
+        on the response. Llama 3's report describes "a standard cross entropy loss
+        on the target tokens (while masking loss on prompt tokens)." The prompt is
+        context for the answer, not something to imitate. Count every token and you
+        also train the model to predict what users type, which is not the behavior
+        you are after.
+      </p>
+      <p>
+        Step the trainer in the figure and watch the probability the model assigns
+        to each response token rise while the masked prompt tokens contribute
+        nothing. The panel on the right tracks the model's top guesses for the first
+        token of the reply. Before training, the model would much rather start
+        another quiz question than answer this one.
+      </p>
+
+      <!-- FIGURE 2: SFT tokens -->
+      <div class="figure" id="fig-sft">
+        <div class="figure-label">Figure 2 - What SFT Actually Trains On</div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-sft" width="720" height="440"></canvas>
+        </div>
+        <div class="figure-controls">
+          <button class="ctrl-btn primary" id="sft-step">Train step</button>
+          <button class="ctrl-btn" id="sft-step10">Train &times;10</button>
+          <button class="ctrl-btn" id="sft-reset">Reset</button>
+          <div class="ctrl-separator"></div>
+          <span class="ctrl-label">Loss on:</span>
+          <button class="ctrl-btn sft-mask-btn active" data-mask="response">Response only</button>
+          <button class="ctrl-btn sft-mask-btn" data-mask="all">All tokens</button>
+        </div>
+        <div class="figure-caption">
+          One SFT example, split into tokens. Grey tokens are the prompt and chat
+          markers; with the default setting they are masked out of the loss. Bars show
+          the probability the model assigns to each target token given everything
+          before it. Each training step raises the bars of counted tokens, and the
+          loss (mean negative log-probability over counted tokens) falls. Switch to
+          "All tokens" to pull the user's question into the loss as well. Token
+          splits and probabilities are illustrative.
+        </div>
+      </div>
+
+      <h3>Where the Demonstrations Come From</h3>
+      <p>
+        InstructGPT's SFT set had about 13,000 prompts, with demonstrations written
+        by trained labelers. <a href="https://arxiv.org/abs/2305.11206">LIMA</a>
+        showed how far a tiny set can go: a 65B model fine-tuned on "only 1,000
+        carefully curated prompts and responses, without any reinforcement learning
+        or human preference modeling" performed strongly. Its authors hypothesized
+        that alignment mostly teaches "the style or format for interacting with
+        users," exposing knowledge the model already acquired in pretraining. At
+        the other end of the scale, Tulu 3's SFT stage drew on about 939,000
+        prompts, many of them synthetic.
+      </p>
+      <p>
+        Demonstrations do not have to come from people. <strong>Distillation</strong>
+        is SFT where a stronger model writes the responses: DeepSeek built its small
+        R1 reasoning models by fine-tuning Qwen and Llama models "for 2-3 epochs
+        using the 800k data" generated with DeepSeek-R1. <strong>Rejection
+        sampling</strong> is SFT on the model's own best outputs: Llama 3 sampled
+        "K (typically between 10 and 30) outputs" per prompt, kept the one its
+        reward model liked best, and trained on that. Same loss, different source
+        of text.
+      </p>
+
+      <h3>What Imitation Cannot Teach</h3>
+      <p>
+        SFT has a ceiling built in. The model can only learn to be as good as the
+        demonstrations, and it only ever sees good examples, never what a bad answer
+        looks like or why it is bad. It also learns from someone else's text rather
+        than from the mistakes it tends to make itself. A 2025 study bluntly titled
+        <a href="https://arxiv.org/abs/2501.17161">"SFT Memorizes, RL
+        Generalizes"</a> found SFT-trained models struggled on out-of-distribution
+        variants of a task where outcome-rewarded RL generalized, while also finding
+        that SFT was still needed first to stabilize the output format. The next
+        two signals exist to get past these limits.
+      </p>
+    </section>
+
+    <!-- SECTION 4: PREFERENCES -->
+    <section>
+      <h2 id="preference">Comparison: Preference Tuning</h2>
+
+      <p>
+        <span class="sig pref">comparisons</span>
+        Writing an ideal response is hard. Saying which of two responses is better
+        is much easier, and people agree on it often enough to train on:
+        InstructGPT's labelers agreed with each other about 72.6% of the time.
+        Preference tuning learns from that judgment. Each example is a prompt, a
+        <em>chosen</em> response, and a <em>rejected</em> response, and there are
+        two main ways to use it.
+      </p>
+
+      <h3>RLHF: Train a Judge, Then Optimize Against It</h3>
+      <p>
+        The original route is reinforcement learning from human feedback (RLHF), as
+        in InstructGPT. First, train a <strong>reward model</strong>: InstructGPT
+        started "from the SFT model with the final unembedding layer removed" and
+        trained it to output a single score, higher for the chosen response than the
+        rejected one. Labelers ranked between 4 and 9 responses per prompt to
+        produce those comparisons. Second, run reinforcement learning (PPO) so the
+        model generates responses the reward model scores highly.
+      </p>
+      <p>
+        The reward model is only an approximation of what people want, and a model
+        optimized hard enough will find responses it overrates. So the objective
+        subtracts a penalty for drifting from the SFT model. InstructGPT adds "a
+        per-token KL penalty from the SFT model at each token to mitigate
+        over-optimization of the reward model." This is the most important shape in
+        post-training, and it shows up again in every method after it:
+      </p>
+
+<pre class="code-block"><span class="cm"># the KL-leashed objective (InstructGPT, DPO, Tulu 3 RLVR, GRPO all share it)</span>
+maximize   E[ <span class="pref">reward(x, y)</span> ]  -  <span class="key">β</span> · KL( π_θ(y|x)  ‖  π_ref(y|x) )
+             <span class="cm">score the response</span>        <span class="cm">stay close to the reference model</span></pre>
+
+      <p>
+        Note the mismatch that trips people up: RLHF <em>is</em> reinforcement
+        learning, but its signal is human comparisons, compressed into a reward
+        model. That is why this explainer sorts methods by signal rather than by
+        algorithm.
+      </p>
+
+      <h3>DPO: Skip the Judge</h3>
+      <p>
+        <a href="https://arxiv.org/abs/2305.18290">Direct Preference
+        Optimization</a> (2023) showed that, under the same preference model RLHF
+        assumes, the best policy for that KL-leashed objective can be written in
+        closed form. Rearranged, the reward becomes a function of the policy
+        itself: reward = β log(π_θ / π_ref). Substitute that into the reward model's
+        training loss and you get a loss you can minimize directly on preference
+        pairs, with no separate reward model and no "sampling from the LM during
+        fine-tuning." The abstract calls the result "a simple classification loss."
+      </p>
+
+<pre class="code-block">L_DPO = -log σ( <span class="key">β</span> · [ <span class="rl">log π_θ(y_w|x) / π_ref(y_w|x)</span>  -  <span class="pref">log π_θ(y_l|x) / π_ref(y_l|x)</span> ] )
+                     <span class="cm">how much likelier the chosen</span>       <span class="cm">how much likelier the rejected</span>
+                     <span class="cm">answer got vs the reference</span>        <span class="cm">answer got vs the reference</span></pre>
+
+      <p>
+        Read it as: raise the chosen response's likelihood relative to where the
+        reference model had it, lower the rejected one's, and push hardest on pairs
+        the model still ranks the wrong way. Once the model clearly prefers the
+        chosen response, the loss flattens and the pair stops contributing much
+        gradient. Drag the sliders to set where the model currently stands on each
+        response, or press Train and let gradient descent move them.
+      </p>
+
+      <!-- FIGURE 3: DPO -->
+      <div class="figure" id="fig-dpo">
+        <div class="figure-label">Figure 3 - Learning From a Comparison</div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-dpo" width="720" height="440"></canvas>
+        </div>
+        <div class="figure-controls">
+          <div class="ctrl-slider">
+            <span class="ctrl-label">Chosen</span>
+            <input type="range" class="chosen" id="dpo-chosen" min="-6" max="6" step="0.05" value="0">
+            <span class="ctrl-value" id="dpo-chosen-val">+0.00</span>
+          </div>
+          <div class="ctrl-slider">
+            <span class="ctrl-label">Rejected</span>
+            <input type="range" class="rejected" id="dpo-rejected" min="-6" max="6" step="0.05" value="0.6">
+            <span class="ctrl-value" id="dpo-rejected-val">+0.60</span>
+          </div>
+        </div>
+        <div class="figure-controls">
+          <span class="ctrl-label">β:</span>
+          <button class="ctrl-btn dpo-beta-btn" data-beta="0.1">0.1</button>
+          <button class="ctrl-btn dpo-beta-btn active" data-beta="0.5">0.5</button>
+          <button class="ctrl-btn dpo-beta-btn" data-beta="1">1.0</button>
+          <div class="ctrl-separator"></div>
+          <button class="ctrl-btn primary" id="dpo-train">Train until learned</button>
+          <button class="ctrl-btn" id="dpo-reset">Reset</button>
+        </div>
+        <div class="figure-caption">
+          One preference pair under the DPO loss. Sliders set the log-ratio of each
+          response against the frozen reference model (0 means unchanged). The
+          margin is β times chosen minus rejected; the loss is -log σ(margin), and
+          the meter shows the gradient weight σ(-margin), which is how hard this pair
+          still pushes. The pair starts ranked the wrong way. "Train until learned"
+          takes gradient steps until the push drops below 0.1. With a small β that
+          only happens after the model drifts far from the reference (or never,
+          within the slider range); with a large β it happens after a small move. The
+          strip on top contrasts DPO with the RLHF route. Numbers are illustrative.
+        </div>
+      </div>
+
+      <h3>The Leash: Reference Model and β</h3>
+      <p>
+        Both routes keep a frozen copy of the starting model, the
+        <strong>reference</strong>, and both have a β that controls how far the
+        trained model may wander from it. Too loose and the model drifts into odd
+        text that happens to score well; too tight and it barely changes. OpenAI's
+        <a href="https://developers.openai.com/api/docs/guides/direct-preference-optimization">DPO
+        API</a> exposes β as a number between 0 and 2 that "controls how strictly
+        the new model will adhere to its previous behavior, versus aligning with the
+        provided preferences." DPO is also far simpler to run than PPO, and both
+        recent open recipes in this explainer chose it: Llama 3 used DPO in every
+        post-training round, and Tulu 3 found length-normalized DPO worked best for
+        its preference stage.
+      </p>
+    </section>
+
+    <!-- SECTION 5: RL -->
+    <section>
+      <h2 id="rl">Reward: Reinforcement Learning</h2>
+
+      <p>
+        <span class="sig rl">rewards</span>
+        The third signal is the one that made post-training a headline topic again.
+        Instead of showing the model good answers or ranking pairs, you give it a
+        problem, let it generate its own attempts, and score each attempt. Tulu 3
+        calls its version reinforcement learning with verifiable rewards (RLVR): the
+        policy "only receives a reward when its generated responses are verifiably
+        correct."
+      </p>
+
+      <h3>The Model Writes Its Own Training Data</h3>
+      <p>
+        This is the real break from classic fine-tuning. In SFT and DPO, the dataset
+        exists before training starts. In RL, the training data is generated during
+        training, by the current model, so it is always about the mistakes this
+        model makes right now. The signal per attempt is small, often a single
+        number, but it lands on the model's own behavior. Thinking Machines'
+        <a href="https://thinkingmachines.ai/blog/lora/">"LoRA Without Regret"</a>
+        puts a rough bound on how small: supervised learning provides information
+        on the order of the number of tokens in each example, while a policy-gradient
+        episode provides on the order of a single bit.
+      </p>
+      <p>
+        DeepSeek-R1-Zero is the clean demonstration of how much that can still do.
+        DeepSeek applied RL directly to its base model, rewarding correct final
+        answers and a required output format, with no SFT stage at all. Average
+        pass@1 on the AIME 2024 math competition went "from an initial 15.6% to
+        77.9%" over training. OpenAI reported the same direction for o1:
+        performance "consistently improves with more reinforcement learning
+        (train-time compute)."
+      </p>
+
+      <h3>Where Rewards Come From</h3>
+      <p>
+        Anything that turns an attempt into a number can serve as a reward. Three
+        sources cover nearly every recipe in this explainer:
+      </p>
+      <div class="signal-list">
+        <div class="signal-item rl">
+          <strong>Verifiers.</strong> Deterministic checks. Tulu 3 used exact-match
+          answers on GSM8K and MATH plus checkable instruction constraints, 29,946
+          prompts in all, with a reward of 10 for a verified answer and 0 otherwise.
+          DeepSeek-R1-Zero's rule-based rewards checked accuracy and format.
+        </div>
+        <div class="signal-item rl">
+          <strong>Rubrics graded by a model.</strong> For work with no single right
+          answer, an LLM judge scores each attempt against written criteria. Harvey's
+          legal environments, covered below, work this way.
+        </div>
+        <div class="signal-item pref">
+          <strong>Reward models.</strong> A learned scorer trained on human
+          comparisons, as in RLHF. DeepSeek-R1's final RL stage used reward models
+          for general data alongside rule-based rewards for reasoning.
+        </div>
+      </div>
+
+      <h3>GRPO in One Paragraph</h3>
+      <p>
+        The RL algorithms used here are policy-gradient methods: raise the
+        probability of attempts that did better than expected, lower the rest. PPO,
+        used by InstructGPT and Tulu 3, estimates "expected" with a separate value
+        model. <a href="https://arxiv.org/abs/2402.03300">GRPO</a>, introduced in
+        DeepSeekMath and used for R1, "foregoes the value model, instead estimating
+        the advantages from group scores." It samples a group of attempts for the
+        same prompt and scores each one against its siblings:
+        advantage = (reward - group mean) / group std. A KL term still keeps the
+        policy near a reference.
+      </p>
+      <p>
+        One consequence is worth internalizing. If every attempt in a group gets the
+        same reward, every advantage is zero and the group teaches nothing. RL needs
+        problems the model sometimes solves; too easy or too hard and the signal
+        vanishes. The figure runs GRPO on a toy policy with four ways of answering a
+        multiplication question. Sample a group, look at each attempt's reward and
+        advantage, update, and then switch the grader.
+      </p>
+
+      <!-- FIGURE 4: GRPO -->
+      <div class="figure" id="fig-grpo">
+        <div class="figure-label">Figure 4 - Let It Try, Then Grade</div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-grpo" width="720" height="480"></canvas>
+        </div>
+        <div class="figure-controls">
+          <button class="ctrl-btn primary" id="grpo-step">Sample group + update</button>
+          <button class="ctrl-btn" id="grpo-run">Run 20 updates</button>
+          <button class="ctrl-btn" id="grpo-reset">Reset</button>
+        </div>
+        <div class="figure-controls">
+          <span class="ctrl-label">Grader:</span>
+          <button class="ctrl-btn grpo-grader-btn active" data-grader="exact">Exact match</button>
+          <button class="ctrl-btn grpo-grader-btn" data-grader="rubric">Rubric judge</button>
+          <button class="ctrl-btn grpo-grader-btn" data-grader="weak">Weak checker</button>
+        </div>
+        <div class="figure-caption">
+          A toy GRPO loop. The policy picks one of four answering strategies; each
+          update samples 8 attempts, scores them with the selected grader, turns the
+          scores into group-relative advantages, and shifts probability toward
+          strategies that beat their group. The chart tracks the grader's average
+          reward (solid) against true accuracy (dashed). The weak checker only looks
+          for "408" anywhere in the answer, so listing several guesses earns full
+          reward: reward climbs while accuracy falls. That is reward hacking.
+          Strategies and numbers are illustrative.
+        </div>
+      </div>
+
+      <h3>Reward Hacking, and Why the Leash Stays</h3>
+      <p>
+        RL optimizes the reward you wrote, not the one you meant. A checker that is
+        easy to satisfy will be satisfied in ways you did not intend. Tulu 3 reports
+        an RLVR run on instruction-following constraints where the model
+        over-optimized "against the verifiable reward function and does not output
+        meaningful content." That is why the KL penalty to a reference model
+        survives in every RL recipe here, and why so much of the practical work in
+        RL post-training goes into the grader rather than the algorithm.
+      </p>
+    </section>
+
+    <!-- SECTION 6: RECIPES -->
+    <section>
+      <h2 id="recipes">Real Recipes</h2>
+
+      <p>
+        Real models stack these signals, and the stacks have changed shape. The
+        figure lays out six documented pipelines. Blocks are colored by where the
+        signal comes from, not by algorithm, so InstructGPT's PPO step appears as a
+        comparison stage: its reward came from a model of human rankings.
+      </p>
+
+      <!-- FIGURE 5: Recipes -->
+      <div class="figure" id="fig-recipes">
+        <div class="figure-label">Figure 5 - Real Recipes, Side by Side</div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-recipes" width="720" height="460"></canvas>
+        </div>
+        <div class="figure-controls">
+          <span class="ctrl-label">Pipeline:</span>
+          <button class="ctrl-btn recipe-btn active" data-recipe="0">InstructGPT</button>
+          <button class="ctrl-btn recipe-btn" data-recipe="1">Llama 3</button>
+          <button class="ctrl-btn recipe-btn" data-recipe="2">Tulu 3</button>
+          <button class="ctrl-btn recipe-btn" data-recipe="3">R1-Zero</button>
+          <button class="ctrl-btn recipe-btn" data-recipe="4">DeepSeek-R1</button>
+          <button class="ctrl-btn recipe-btn" data-recipe="5">Harvey Tenet</button>
+        </div>
+        <div class="figure-caption">
+          Post-training pipelines as their papers and posts describe them, oldest at
+          the top. Each block is colored by where its learning signal comes from;
+          split blocks combine two. Counts are as reported (prompts for SFT and RL
+          stages, preference pairs for DPO). Llama 3 repeated its loop six times and
+          DeepSeek-R1-Zero skipped SFT entirely. Tulu 3 and Tenet both start from
+          another organization's open-weight model; Tenet, from a company that does
+          not train base models at all, describes RL alone. Hover, tap, or use the
+          buttons to read each one.
+        </div>
+      </div>
+
+      <h3>From Three Steps to Many Rounds</h3>
+      <p>
+        InstructGPT set the template in 2022: SFT, then a reward model, then PPO,
+        with datasets of about 13k, 33k, and 31k prompts. Its headline result still
+        explains why anyone bothers: outputs from the 1.3B-parameter InstructGPT
+        were preferred to outputs from the 175B GPT-3, "despite having 100x fewer
+        parameters." Two years later, Llama 3 applied "several rounds of
+        post-training," each one "supervised finetuning (SFT) followed by Direct
+        Preference Optimization," six rounds in all, collecting "new preference
+        annotations and SFT data" every cycle. Tulu 3 published a fully open
+        four-stage version: curate prompts, SFT, DPO, then RLVR.
+      </p>
+
+      <h3>Reasoning Models Shifted the Weight to RL</h3>
+      <p>
+        DeepSeek-R1 shows the newer shape. R1-Zero proved RL alone could teach
+        reasoning, but its outputs suffered from "poor readability, and language
+        mixing." The released R1 pipeline wraps RL in SFT: "thousands of cold-start
+        data" to set a readable format, RL for reasoning, then "rejection sampling
+        and SFT once more" on reasoning and non-reasoning data, then "a secondary RL
+        stage" for helpfulness and harmlessness. SFT did not disappear. It became
+        the setup for RL, and a way to package RL's results into other models.
+      </p>
+    </section>
+
+    <!-- SECTION 7: LORA -->
+    <section>
+      <h2 id="lora">Full Weights or an Adapter</h2>
+
+      <p>
+        The third question, how much of the model changes, is independent of the
+        other two. You can run SFT, DPO, or RL on every weight (full fine-tuning) or
+        on a small adapter. The common adapter is
+        <a href="https://arxiv.org/abs/2106.09685">LoRA</a>, which "freezes the
+        pre-trained model weights and injects trainable rank decomposition matrices
+        into each layer." Instead of updating a large weight matrix, you learn a
+        low-rank update beside it.
+      </p>
+
+<pre class="code-block">h = W·x + (B·A)·x        <span class="cm"># W: d × d, frozen</span>
+                          <span class="cm"># B: d × r and A: r × d, trained, with r much smaller than d</span></pre>
+
+      <p>
+        On GPT-3 175B, the LoRA paper reports cutting trainable parameters by 10,000
+        times and GPU memory by 3 times, with a checkpoint shrinking "from 350GB to
+        35MB." That is why so many services offer LoRA by default, and why people
+        often say "fine-tuning" when they mean "training a LoRA."
+      </p>
+
+      <h3>How Much an Adapter Can Hold</h3>
+      <p>
+        Mostly, that shorthand is fine. "LoRA Without Regret" found that for
+        small-to-medium instruction-tuning and reasoning datasets LoRA "performs the
+        same as full fine-tuning," and that it "fully matches the learning
+        performance of FullFT when running policy gradient algorithms," even at
+        rank 1. That fits the information argument from the RL section: an RL
+        episode carries little information, so a small adapter has room for it.
+        Where LoRA falls behind is "datasets that exceed LoRA capacity," the kind of
+        very large SFT mix a lab runs, and less likely to describe a team adapting
+        a model to its domain.
+      </p>
+    </section>
+
+    <!-- SECTION 8: WHO -->
+    <section>
+      <h2 id="who">Who Post-Trains Now</h2>
+
+      <div class="callout">
+        <p>
+          This section describes the landscape as of October 2026. It changed
+          several times this year and will keep changing.
+        </p>
+      </div>
+
+      <p>
+        If post-training only meant "what labs do after pretraining," it would be a
+        lab-only word. It is not anymore. Open-weight models give anyone a strong
+        starting checkpoint, and training services now rent out the expensive part:
+        the GPUs, the trainer, and the plumbing for sampling attempts and grading
+        them. When a company that does not build base models says it
+        "post-trained" a model, it usually means it started from open weights and
+        ran its own stages on top.
+      </p>
+
+      <h3>Harvey Tenet: Post-Training Without a Lab</h3>
+      <p>
+        In August 2026 the legal AI company Harvey released a research preview of
+        <a href="https://www.harvey.ai/blog/post-training-update-harvey-tenet">Tenet</a>,
+        described as "a Kimi K3 base that we post-trained together with Fireworks
+        research for long-horizon legal work." The training was RL, "via
+        asynchronous reinforcement learning (RL) in realistic legal work settings."
+        Each environment pairs a task with a client matter and its documents, plus
+        "an expert rubric that outlines the substantive points a high-quality work
+        product must contain," and "each rollout is graded via LLM-as-a-judge over
+        the task's rubric." Harvey says it used synthetic, public, and human expert
+        data, and "did not use any customer data."
+      </p>
+      <p>
+        Harvey reports that Tenet completes almost twice as many held-out tasks on
+        its legal agent benchmark as the Kimi K3 model it started from;
+        <a href="https://fireworks.ai/blog/post-training-kimi-k3-with-harvey-for-long-horizon-legal-work">Fireworks'
+        write-up</a> puts the all-pass rate at 19.7% versus 10.8%. Those numbers are
+        self-reported. The structure is the point: an open-weight starting model,
+        rubric rewards graded by a model, and RL on rented infrastructure. It is the
+        third signal from Figure 4, applied by a company that does not train its
+        own base models, which is exactly the "your RL" block from Figure 1.
+      </p>
+
+      <h3>What Is Actually for Rent</h3>
+      <table class="data-table">
+        <thead>
+          <tr><th>Service</th><th>What it offers (October 2026)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Fireworks</td>
+            <td><a href="https://docs.fireworks.ai/fine-tuning">Managed training</a>
+            for SFT and DPO, plus a programmable Training API; "RL runs on the
+            Training API only," and managed RL jobs are paused.</td>
+          </tr>
+          <tr>
+            <td>Prime Intellect</td>
+            <td><a href="https://www.primeintellect.ai/blog/lab-is-open">Lab</a>,
+            opened in May 2026 as "our training platform for self-improving agents":
+            hosted RL plus a community Environments Hub, under the tagline "Be your
+            own Lab."</td>
+          </tr>
+          <tr>
+            <td>Thinking Machines</td>
+            <td><a href="https://tinker-docs.thinkingmachines.ai">Tinker</a>, "a
+            cloud training API that gives you full control over your data,
+            algorithms, and models": LoRA training on open-weight models, with SFT,
+            RL, DPO, and distillation built from primitives you call.</td>
+          </tr>
+          <tr>
+            <td>OpenAI</td>
+            <td>A fine-tuning API with SFT, DPO, and reinforcement fine-tuning that
+            is <a href="https://developers.openai.com/api/docs/guides/direct-preference-optimization">being
+            wound down</a>: closed to new users, with existing customers able to
+            create jobs until January 6, 2027.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Read together, these point one way. The simplest offering, upload a file of
+        examples and get a model back, is the one being paused or wound down in
+        several places. What is being built out is the programmable loop: you bring
+        an environment and a grader, and the service runs the sampling and the
+        updates. That matches the shift in the recipes. The hard, valuable part of
+        post-training is increasingly the environment and the reward, not the
+        demonstration file.
+      </p>
+    </section>
+
+    <!-- SECTION 9: CHOOSE -->
+    <section>
+      <h2 id="choose">Which One Do You Need?</h2>
+
+      <p>
+        The vocabulary stops being confusing once you ask what your problem gives
+        you to learn from. Start with prompting and retrieval; post-training is for
+        behavior you cannot get by asking. Then match the signal you can produce:
+      </p>
+
+      <div class="decision">
+        <div class="decision-row">
+          <div class="cond">You can write the ideal output</div>
+          <div><span class="badge demo">SFT</span></div>
+          <div class="desc">A format, a schema, a tone, a domain's way of writing.
+          Hundreds to thousands of good examples. Also the usual first step before
+          anything else.</div>
+        </div>
+        <div class="decision-row">
+          <div class="cond">You can't write it, but you can pick the better of two</div>
+          <div><span class="badge pref">DPO</span></div>
+          <div class="desc">Helpfulness, style, safety tradeoffs, cases where "ideal"
+          is a judgment call. Needs preference pairs, and usually follows SFT, which
+          OpenAI's DPO guide also recommends.</div>
+        </div>
+        <div class="decision-row">
+          <div class="cond">You can check or grade the result</div>
+          <div><span class="badge rl">RL</span></div>
+          <div class="desc">Math, code with tests, extraction you can validate, agent
+          tasks with a rubric. Needs problems the model sometimes solves and a
+          grader you trust; spend most of your effort on the grader.</div>
+        </div>
+        <div class="decision-row">
+          <div class="cond">You need it cheap, or many variants</div>
+          <div><span class="badge pre" style="text-transform: none;">LoRA</span></div>
+          <div class="desc">Not a signal: an adapter for any of the above. Small to
+          store and swap, and on par with full fine-tuning for small-to-medium data
+          and for RL.</div>
+        </div>
+      </div>
+
+      <h3>Decoding the Words on the Box</h3>
+      <table class="data-table">
+        <thead>
+          <tr><th>When someone says</th><th>It usually means</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>"We fine-tuned a model"</td><td>Usually SFT, often with LoRA, on task data. Technically it could be any of the methods here, so ask what the signal was.</td></tr>
+          <tr><td>"Instruction tuning"</td><td>SFT on instruction and response pairs. FLAN defined it as "finetuning language models on a collection of datasets described via instructions."</td></tr>
+          <tr><td>"RLHF"</td><td>A reward model trained on human comparisons, then RL (PPO) against it. Often used loosely for any preference tuning.</td></tr>
+          <tr><td>"Preference fine-tuning"</td><td>DPO or one of its variants, such as ORPO.</td></tr>
+          <tr><td>"RLVR"</td><td>RL where the reward is a deterministic check (Tulu 3's term).</td></tr>
+          <tr><td>"Reinforcement fine-tuning"</td><td>RL against a grader you supply, sold as a service (the name OpenAI and Fireworks use).</td></tr>
+          <tr><td>"Distillation"</td><td>SFT on a stronger model's outputs.</td></tr>
+          <tr><td>"We post-trained a model"</td><td>Several stages after pretraining, or at least something beyond plain SFT. From a company starting on open weights, often RL, as with Tenet.</td></tr>
+          <tr><td>"Alignment"</td><td>The goal, not a method: getting the model to do what people intend. Post-training is how.</td></tr>
+        </tbody>
+      </table>
+
+      <p>
+        So, is post-training a rebranding of fine-tuning? Every step of it is
+        fine-tuning, and the people who invented those steps said so. But
+        "fine-tuning" names the mechanism and stops there. Post-training names the
+        pipeline, and the pipeline is defined by its signals: demonstrations to
+        copy, comparisons to rank, rewards to chase. Ask which signal, and the rest
+        of the vocabulary sorts itself.
+      </p>
+    </section>
+
+    <!-- FOOTER -->
+    <footer class="article-footer">
+      <p>
+        <strong>References:</strong>
+        Ouyang et al., <a href="https://arxiv.org/abs/2203.02155">"Training language models to follow instructions with human feedback"</a> (2022);
+        Rafailov et al., <a href="https://arxiv.org/abs/2305.18290">"Direct Preference Optimization"</a> (2023);
+        Grattafiori et al., <a href="https://arxiv.org/abs/2407.21783">"The Llama 3 Herd of Models"</a> (2024);
+        Lambert et al., <a href="https://arxiv.org/abs/2411.15124">"Tulu 3: Pushing Frontiers in Open Language Model Post-Training"</a> (2024);
+        DeepSeek-AI, <a href="https://arxiv.org/abs/2501.12948">"DeepSeek-R1"</a> (2025, v2 2026);
+        Shao et al., <a href="https://arxiv.org/abs/2402.03300">"DeepSeekMath"</a> (2024, GRPO);
+        Zhou et al., <a href="https://arxiv.org/abs/2305.11206">"LIMA: Less Is More for Alignment"</a> (2023);
+        Chu et al., <a href="https://arxiv.org/abs/2501.17161">"SFT Memorizes, RL Generalizes"</a> (2025);
+        Hu et al., <a href="https://arxiv.org/abs/2106.09685">"LoRA"</a> (2021);
+        Thinking Machines, <a href="https://thinkingmachines.ai/blog/lora/">"LoRA Without Regret"</a> (2025);
+        Howard &amp; Ruder, <a href="https://arxiv.org/abs/1801.06146">"ULMFiT"</a> (2018);
+        Wei et al., <a href="https://arxiv.org/abs/2109.01652">"Finetuned Language Models Are Zero-Shot Learners"</a> (2021);
+        OLMo Team, <a href="https://arxiv.org/abs/2501.00656">"2 OLMo 2 Furious"</a> (2024, mid-training);
+        OpenAI, <a href="https://openai.com/index/learning-to-reason-with-llms/">"Learning to reason with LLMs"</a> (2024);
+        Harvey, <a href="https://www.harvey.ai/blog/post-training-update-harvey-tenet">"Harvey Tenet Research Preview"</a> (2026);
+        Fireworks, <a href="https://fireworks.ai/blog/post-training-kimi-k3-with-harvey-for-long-horizon-legal-work">"Post-training Kimi K3 with Harvey"</a> (2026);
+        documentation from <a href="https://docs.fireworks.ai/fine-tuning">Fireworks</a>,
+        <a href="https://docs.primeintellect.ai/hosted-training/what-is-lab">Prime Intellect</a>,
+        <a href="https://tinker-docs.thinkingmachines.ai">Tinker</a>, and
+        <a href="https://developers.openai.com/api/docs/guides/direct-preference-optimization">OpenAI</a>.
+      </p>
+      <p>
+        Vendor and product details reflect public pages as of October 2026. Harvey's
+        and Fireworks' results are self-reported. Figures are illustrative
+        simulations of the documented mechanisms, not real training runs.
+      </p>
+    </footer>
+
+  </main>
+</div>
+
+<script>
+/* ============================================
+   Shared canvas helpers - DPR-aware
+   ============================================ */
+function initCanvas(id) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return null;
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.width;
+  const cssH = canvas.height;
+  canvas.width = cssW * dpr;
+  canvas.height = cssH * dpr;
+  canvas.style.width = '100%';
+  canvas.style.height = 'auto';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  return { canvas, ctx, w: cssW, h: cssH };
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// Word-wrap text into lines that fit maxW; returns the y after the last line
+function wrapText(ctx, text, x, y, maxW, lh, maxLines) {
+  const words = text.split(' ');
+  let line = '';
+  let lines = 0;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + ' ' + words[i] : words[i];
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, x, y);
+      y += lh;
+      lines++;
+      if (maxLines && lines >= maxLines) return y;
+      line = words[i];
+    } else {
+      line = test;
+    }
+  }
+  if (line) { ctx.fillText(line, x, y); y += lh; }
+  return y;
+}
+
+// Map a mouse or touch event to canvas CSS-pixel coordinates
+function canvasPoint(canvas, w, h, e) {
+  const rect = canvas.getBoundingClientRect();
+  const src = e.touches ? e.touches[0] : e;
+  return {
+    x: (src.clientX - rect.left) * (w / rect.width),
+    y: (src.clientY - rect.top) * (h / rect.height)
+  };
+}
+
+const SIG = {
+  pre: '#6B7280',
+  demo: '#2563EB',
+  pref: '#D97706',
+  rl: '#059669',
+  warn: '#B91C1C',
+  accent: '#BE123C'
+};
+const FONT_SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
+const FONT_MONO = '"JetBrains Mono", "SF Mono", monospace';
+
+/* ============================================
+   Sidebar active highlighting on scroll
+   ============================================ */
+(function() {
+  const links = document.querySelectorAll('.sidebar nav a');
+  const ids = Array.from(links).map(a => a.getAttribute('href').slice(1));
+  const sections = ids.map(id => document.getElementById(id)).filter(Boolean);
+  function update() {
+    let active = sections[0];
+    for (const s of sections) {
+      const rect = s.getBoundingClientRect();
+      if (rect.top < 200) active = s;
+    }
+    if (!active) return;
+    links.forEach(l => l.classList.toggle('active',
+      l.getAttribute('href').slice(1) === active.id));
+  }
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+})();
+
+/* ============================================
+   FIGURE 1 - One Pipeline, Three Lenses
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-lens');
+  if (!init) return;
+  const { canvas, ctx, w, h } = init;
+
+  const blocks = [
+    { id: 'pre', label: 'Pretraining', sub: 'next token', stage: 'pre', signal: 'pre', ft: 'no',
+      when: 'First, by the model maker', sig: 'Raw text (next-token prediction)',
+      ftText: 'No. Starts from random weights.',
+      desc: 'Train a randomly initialized network to predict the next token of an enormous text corpus. The result is a base model that continues text but does not follow requests.' },
+    { id: 'mid', label: 'Mid-training', sub: 'curated data', stage: 'pre', signal: 'pre', ft: 'partial',
+      when: 'End of pretraining, by the model maker', sig: 'Curated text (still next-token)',
+      ftText: 'Arguably: same loss, from trained weights, but counted as pretraining.',
+      desc: 'Continue pretraining on a smaller, higher-quality mix. OLMo 2 describes "late-stage curriculum training (i.e. specialized data during the annealing phase of pretraining)."' },
+    { id: 'sft', label: 'SFT', sub: 'demonstrations', stage: 'post', signal: 'demo', ft: 'yes',
+      when: 'Post-training, by the model maker', sig: 'Demonstrations',
+      ftText: 'Yes. InstructGPT "fine-tune[s] GPT-3 using supervised learning."',
+      desc: 'Train on prompt and ideal-response pairs with the next-token loss, usually counting only the response tokens.' },
+    { id: 'pref', label: 'Preference', sub: 'RLHF or DPO', stage: 'post', signal: 'pref', ft: 'yes',
+      when: 'Post-training, by the model maker', sig: 'Comparisons (chosen vs rejected)',
+      ftText: 'Yes. The DPO paper says it "can fine-tune LMs to align with human preferences."',
+      desc: 'Learn from pairs where one response is preferred: train a reward model and run RL against it (RLHF), or apply the DPO loss directly to the pairs.' },
+    { id: 'rl', label: 'RL', sub: 'graded attempts', stage: 'post', signal: 'rl', ft: 'yes',
+      when: 'Post-training, by the model maker', sig: 'Rewards (verifier, rubric, or reward model)',
+      ftText: 'Yes. InstructGPT "fine-tuned the SFT model on our environment using PPO."',
+      desc: 'Let the model attempt problems, score each attempt, and reinforce the attempts that scored well. The training data is generated by the model during training.' },
+    { id: 'ysft', label: 'Your SFT', sub: 'your examples', stage: 'down', signal: 'demo', ft: 'yes',
+      when: 'After release, by you', sig: 'Demonstrations',
+      ftText: 'Yes. This is what most people mean by "fine-tuning."',
+      desc: 'Start from a released model and train on your own demonstrations: a format, a schema, a domain, a house style.' },
+    { id: 'ypref', label: 'Your DPO', sub: 'your pairs', stage: 'down', signal: 'pref', ft: 'yes',
+      when: 'After release, by you', sig: 'Comparisons',
+      ftText: 'Yes. Services sell it as "preference fine-tuning."',
+      desc: 'Start from a released model and train on your own preference pairs, for qualities you can judge but not easily write.' },
+    { id: 'yrl', label: 'Your RL', sub: 'your grader', stage: 'down', signal: 'rl', ft: 'yes',
+      when: 'After release, by you', sig: 'Rewards',
+      ftText: 'Yes. Services sell it as "reinforcement fine-tuning."',
+      desc: 'Start from a released model, write a grader or rubric for your task, and run RL. Harvey\'s Tenet (2026) is this block.' }
+  ];
+
+  // Layout: five maker blocks, a release gap, three downstream blocks
+  const bw = 70, bh = 62, gap = 10, groupGap = 44;
+  const totalW = 8 * bw + 6 * gap + groupGap;
+  let x = (w - totalW) / 2;
+  const by = 120;
+  blocks.forEach((b, i) => {
+    b.x = x; b.y = by;
+    x += bw + (i === 4 ? groupGap : gap);
+    b.col = hexToRgb('#E5E7EB');
+  });
+  const releaseX = blocks[4].x + bw + groupGap / 2;
+
+  let lens = 'stage';
+  let selected = 2;
+  let hovered = null;
+
+  document.querySelectorAll('.lens-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      lens = btn.dataset.lens;
+    });
+  });
+
+  function hitTest(e) {
+    const p = canvasPoint(canvas, w, h, e);
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (p.x >= b.x && p.x <= b.x + bw && p.y >= b.y && p.y <= b.y + bh) return i;
+    }
+    return null;
+  }
+  canvas.addEventListener('mousemove', e => {
+    hovered = hitTest(e);
+    if (hovered != null) selected = hovered;
+    canvas.style.cursor = hovered != null ? 'pointer' : 'default';
+  });
+  canvas.addEventListener('mouseleave', () => { hovered = null; });
+  canvas.addEventListener('click', e => {
+    const i = hitTest(e);
+    if (i != null) selected = i;
+  });
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgb(c) { return 'rgb(' + c.map(v => Math.round(v)).join(',') + ')'; }
+
+  const STAGE_FILL = { pre: '#E5E7EB', post: '#FFE4E6', down: '#FEF3C7' };
+  function targetFill(b) {
+    if (lens === 'signal') return SIG[b.signal];
+    if (lens === 'ft') {
+      if (b.ft === 'yes') return '#BE123C';
+      if (b.ft === 'partial') return '#FDA4AF';
+      return '#E5E7EB';
+    }
+    return STAGE_FILL[b.stage];
+  }
+  function textOn(b) {
+    if (lens === 'signal') return '#fff';
+    if (lens === 'ft' && b.ft === 'yes') return '#fff';
+    return 'rgba(0,0,0,0.78)';
+  }
+
+  function bracket(x0, x1, y, label, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0, y + 8);
+    ctx.lineTo(x0, y);
+    ctx.lineTo(x1, y);
+    ctx.lineTo(x1, y + 8);
+    ctx.stroke();
+    ctx.font = '600 10.5px ' + FONT_SANS;
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, (x0 + x1) / 2, y - 8);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+
+    // Title
+    ctx.font = '600 13px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    ctx.textAlign = 'left';
+    const titles = {
+      stage: 'By stage: when it runs, and who runs it',
+      signal: 'By signal: what the model learns from',
+      ft: 'By mechanism: does it keep training existing weights?'
+    };
+    ctx.fillText(titles[lens], 24, 28);
+
+    // Lens annotations above the blocks
+    const first = blocks[0], last = blocks[7];
+    if (lens === 'stage') {
+      bracket(blocks[0].x, blocks[1].x + bw, 92, 'Pretraining', '#6B7280');
+      bracket(blocks[2].x, blocks[4].x + bw, 92, 'Post-training (model maker)', SIG.accent);
+      bracket(blocks[5].x, blocks[7].x + bw, 92, 'Further training (you)', '#B45309');
+    } else if (lens === 'signal') {
+      const legend = [['raw text', SIG.pre], ['demonstrations', SIG.demo], ['comparisons', SIG.pref], ['rewards', SIG.rl]];
+      let lx = 24;
+      ctx.font = '600 10.5px ' + FONT_SANS;
+      for (const [label, col] of legend) {
+        ctx.fillStyle = col;
+        roundRect(ctx, lx, 54, 12, 12, 3);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.textAlign = 'left';
+        ctx.fillText(label, lx + 17, 64);
+        lx += ctx.measureText(label).width + 40;
+      }
+      ctx.font = '11px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillText('Same three signals on both sides of the release line. This is what "fine-tuning" does not tell you.', 24, 96);
+    } else {
+      bracket(blocks[2].x, last.x + bw, 92, 'Fine-tuning: keeps training trained weights', SIG.accent);
+      ctx.font = '10px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.textAlign = 'center';
+      ctx.fillText('arguably', blocks[1].x + bw / 2, 106);
+    }
+
+    // Release line
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(releaseX, by - 8);
+    ctx.lineTo(releaseX, by + bh + 24);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '600 9px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.textAlign = 'center';
+    ctx.fillText('release', releaseX, by + bh + 36);
+    ctx.font = '9px ' + FONT_SANS;
+    ctx.fillText('(base or instruct)', releaseX, by + bh + 47);
+
+    // Arrows between blocks
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < blocks.length - 1; i++) {
+      const a = blocks[i], b = blocks[i + 1];
+      const y = by + bh / 2;
+      const x0 = a.x + bw + 1, x1 = b.x - 2;
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x1, y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x1 - 4, y - 3);
+      ctx.lineTo(x1 - 4, y + 3);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Blocks (colors ease toward the lens target)
+    blocks.forEach((b, i) => {
+      const t = hexToRgb(targetFill(b));
+      b.col = b.col.map((v, k) => v + (t[k] - v) * 0.18);
+      const isSel = i === selected;
+      ctx.fillStyle = rgb(b.col);
+      roundRect(ctx, b.x, b.y, bw, bh, 6);
+      ctx.fill();
+      if (isSel) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.fillStyle = textOn(b);
+      ctx.textAlign = 'center';
+      ctx.font = '600 11px ' + FONT_SANS;
+      ctx.fillText(b.label, b.x + bw / 2, b.y + 26);
+      ctx.font = '9px ' + FONT_SANS;
+      ctx.globalAlpha = 0.85;
+      ctx.fillText(b.sub, b.x + bw / 2, b.y + 41);
+      ctx.globalAlpha = 1;
+
+      // Fine-tuning marks
+      if (lens === 'ft') {
+        const mark = b.ft === 'yes' ? '✓' : (b.ft === 'partial' ? '~' : '✗');
+        ctx.font = '700 13px ' + FONT_SANS;
+        ctx.fillStyle = b.ft === 'yes' ? SIG.accent : 'rgba(0,0,0,0.45)';
+        ctx.fillText(mark, b.x + bw / 2, b.y + bh + 18);
+      }
+    });
+
+    // Detail panel
+    const b = blocks[selected];
+    const px = 24, py = 240, pw = w - 48, ph = 132;
+    ctx.fillStyle = '#FAFAF9';
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, px, py, pw, ph, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = SIG[b.signal];
+    roundRect(ctx, px + 14, py + 14, 6, ph - 28, 3);
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.font = '600 13px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillText(b.label, px + 32, py + 30);
+    ctx.font = '11.5px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.62)';
+    wrapText(ctx, b.desc, px + 32, py + 50, pw - 48, 16, 2);
+
+    const rows = [
+      ['stage', 'When / who', b.when],
+      ['signal', 'Signal', b.sig],
+      ['ft', 'Fine-tuning?', b.ftText]
+    ];
+    let ry = py + 90;
+    for (const [key, k, v] of rows) {
+      const on = key === lens;
+      ctx.font = (on ? '700 ' : '600 ') + '10px ' + FONT_SANS;
+      ctx.fillStyle = on ? SIG.accent : 'rgba(0,0,0,0.42)';
+      ctx.fillText(k.toUpperCase(), px + 32, ry);
+      ctx.font = (on ? '600 ' : '') + '11px ' + FONT_SANS;
+      ctx.fillStyle = on ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.55)';
+      let val = v;
+      const maxW = pw - 150;
+      while (ctx.measureText(val).width > maxW && val.length > 4) val = val.slice(0, -2);
+      if (val !== v) val = val.trimEnd() + '...';
+      ctx.fillText(val, px + 128, ry);
+      ry += 15;
+    }
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ============================================
+   FIGURE 2 - What SFT Actually Trains On
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-sft');
+  if (!init) return;
+  const { ctx, w, h } = init;
+
+  // p0: illustrative probability a base model gives each token, given the prefix
+  const prompt = [
+    ['<user>', 0.04], ['What', 0.05], [' is', 0.35], [' the', 0.55], [' capital', 0.06],
+    [' of', 0.75], [' Australia', 0.03], ['?', 0.45], ['<assistant>', 0.02]
+  ];
+  const response = [
+    ['The', 0.08], [' capital', 0.30], [' is', 0.62], [' Canberra', 0.40], ['.', 0.55], ['<end>', 0.02]
+  ];
+  const tokens = [];
+  prompt.forEach(([t, p]) => tokens.push({ t, p0: p, role: 'prompt' }));
+  response.forEach(([t, p]) => tokens.push({ t, p0: p, role: 'response' }));
+
+  const logit = p => Math.log(p / (1 - p));
+  const sigmoid = z => 1 / (1 + Math.exp(-z));
+  const LR = 0.55;
+
+  let mask = 'response';
+  let history = [];
+
+  function counted(tok) { return mask === 'all' || tok.role === 'response'; }
+  function lossNow() {
+    const c = tokens.filter(counted);
+    return c.reduce((s, tok) => s - Math.log(sigmoid(tok.z)), 0) / c.length;
+  }
+  function reset() {
+    tokens.forEach(tok => { tok.z = logit(tok.p0); tok.disp = tok.p0; });
+    history = [lossNow()];
+  }
+  function step(n) {
+    for (let k = 0; k < n; k++) {
+      // Gradient of -log sigmoid(z) is -(1 - p): raise counted tokens only
+      tokens.forEach(tok => {
+        if (counted(tok)) tok.z += LR * (1 - sigmoid(tok.z));
+      });
+      history.push(lossNow());
+    }
+  }
+  reset();
+
+  document.getElementById('sft-step').addEventListener('click', () => step(1));
+  document.getElementById('sft-step10').addEventListener('click', () => step(10));
+  document.getElementById('sft-reset').addEventListener('click', reset);
+  document.querySelectorAll('.sft-mask-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.sft-mask-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mask = btn.dataset.mask;
+      reset();
+    });
+  });
+
+  // Layout two rows of token chips, each with a probability bar underneath
+  ctx.font = '500 11px ' + FONT_MONO;
+  function layoutRow(list, y) {
+    let x = 24;
+    list.forEach(tok => {
+      const label = tok.t.trim();
+      tok.label = label;
+      tok.cw = Math.max(34, ctx.measureText(label).width + 16);
+      tok.x = x;
+      tok.y = y;
+      x += tok.cw + 6;
+    });
+  }
+  layoutRow(tokens.filter(t => t.role === 'prompt'), 62);
+  layoutRow(tokens.filter(t => t.role === 'response'), 184);
+  const chipH = 24, barMax = 50;
+
+  function drawHatch(x, y, ww, hh) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, ww, hh);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 1;
+    for (let i = -hh; i < ww; i += 5) {
+      ctx.beginPath();
+      ctx.moveTo(x + i, y + hh);
+      ctx.lineTo(x + i + hh, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawToken(tok) {
+    const isCounted = counted(tok);
+    const isResp = tok.role === 'response';
+    tok.disp += (sigmoid(tok.z) - tok.disp) * 0.18;
+
+    // chip
+    ctx.fillStyle = isResp ? '#EFF6FF' : '#F3F4F6';
+    ctx.strokeStyle = isResp ? '#BFDBFE' : '#D1D5DB';
+    ctx.lineWidth = 1;
+    roundRect(ctx, tok.x, tok.y, tok.cw, chipH, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '500 11px ' + FONT_MONO;
+    ctx.fillStyle = isResp ? '#1E40AF' : 'rgba(0,0,0,0.6)';
+    ctx.textAlign = 'center';
+    ctx.fillText(tok.label, tok.x + tok.cw / 2, tok.y + 16);
+
+    // probability bar
+    const base = tok.y + chipH + 8 + barMax;
+    const bh = tok.disp * barMax;
+    ctx.fillStyle = 'rgba(0,0,0,0.04)';
+    ctx.fillRect(tok.x + 4, base - barMax, tok.cw - 8, barMax);
+    ctx.fillStyle = isCounted ? SIG.demo : '#9CA3AF';
+    ctx.globalAlpha = isCounted ? 1 : 0.55;
+    ctx.fillRect(tok.x + 4, base - bh, tok.cw - 8, bh);
+    ctx.globalAlpha = 1;
+    if (!isCounted) drawHatch(tok.x + 4, base - barMax, tok.cw - 8, barMax);
+    ctx.font = '9px ' + FONT_MONO;
+    ctx.fillStyle = isCounted ? '#1E40AF' : 'rgba(0,0,0,0.4)';
+    ctx.fillText(tok.disp.toFixed(2), tok.x + tok.cw / 2, base + 12);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = 'left';
+    ctx.font = '600 13px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    ctx.fillText('One training example in a chat template', 24, 26);
+
+    ctx.font = '600 10px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillText('PROMPT (WRITTEN BY THE USER)', 24, 52);
+    ctx.fillStyle = SIG.demo;
+    ctx.fillText('RESPONSE (THE DEMONSTRATION TO IMITATE)', 24, 174);
+
+    ctx.textAlign = 'right';
+    ctx.font = '600 10px ' + FONT_SANS;
+    if (mask === 'response') {
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillText('masked: contributes no loss', w - 24, 52);
+    } else {
+      ctx.fillStyle = SIG.warn;
+      ctx.fillText('counted: the model also learns to predict the user', w - 24, 52);
+    }
+    ctx.fillStyle = SIG.demo;
+    ctx.fillText('counted: bar = p(token | everything before it)', w - 24, 174);
+
+    tokens.forEach(drawToken);
+
+    // Loss curve
+    const lx = 24, ly = 320, lw = 360, lh = 96;
+    ctx.textAlign = 'left';
+    ctx.font = '600 11px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    const cur = history[history.length - 1];
+    ctx.fillText('Loss over counted tokens: ' + cur.toFixed(3) + '   (step ' + (history.length - 1) + ')', lx, ly - 8);
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(lx, ly + lh);
+    ctx.lineTo(lx + lw, ly + lh);
+    ctx.stroke();
+    const maxL = Math.max(3.2, history[0]);
+    const n = Math.max(30, history.length - 1);
+    ctx.strokeStyle = SIG.demo;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    history.forEach((v, i) => {
+      const x = lx + (i / n) * lw;
+      const y = ly + lh - (v / maxL) * lh;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.font = '9px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillText('training steps', lx + lw - 70, ly + lh + 12);
+
+    // First reply token: top guesses
+    const gx = 420, gy = 320, gw = 276;
+    ctx.font = '600 11px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillText('Model\'s guesses for the first reply token', gx, gy - 8);
+    const pThe = tokens[prompt.length].disp;
+    const rest = 1 - pThe;
+    const guesses = [
+      ['"The" (answers the question)', pThe, SIG.demo],
+      ['"What" (starts another quiz question)', rest * 0.5, '#9CA3AF'],
+      ['newline (keeps listing questions)', rest * 0.25, '#9CA3AF'],
+      ['anything else', rest * 0.25, '#D1D5DB']
+    ];
+    guesses.forEach(([label, p, col], i) => {
+      const y = gy + 6 + i * 23;
+      ctx.fillStyle = 'rgba(0,0,0,0.05)';
+      ctx.fillRect(gx, y, gw, 8);
+      ctx.fillStyle = col;
+      ctx.fillRect(gx, y, gw * p, 8);
+      ctx.font = '10px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillText(label, gx, y + 20);
+      ctx.textAlign = 'right';
+      ctx.font = '10px ' + FONT_MONO;
+      ctx.fillText((p * 100).toFixed(0) + '%', gx + gw, y + 20);
+      ctx.textAlign = 'left';
+    });
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ============================================
+   FIGURE 3 - Learning From a Comparison (DPO)
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-dpo');
+  if (!init) return;
+  const { ctx, w, h } = init;
+
+  const sliderW = document.getElementById('dpo-chosen');
+  const sliderL = document.getElementById('dpo-rejected');
+  const valW = document.getElementById('dpo-chosen-val');
+  const valL = document.getElementById('dpo-rejected-val');
+
+  const START_W = 0, START_L = 0.6, LIM = 6;
+  let dW = START_W, dL = START_L, beta = 0.5;
+  let training = false;
+  let status = '';
+
+  const sigmoid = z => 1 / (1 + Math.exp(-z));
+  const softplus = z => z > 30 ? z : Math.log(1 + Math.exp(z));
+  const margin = () => beta * (dW - dL);
+  const fmt = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+
+  function syncSliders() {
+    sliderW.value = dW;
+    sliderL.value = dL;
+    valW.textContent = fmt(dW);
+    valL.textContent = fmt(dL);
+  }
+  syncSliders();
+
+  sliderW.addEventListener('input', () => { dW = parseFloat(sliderW.value); training = false; status = ''; syncSliders(); });
+  sliderL.addEventListener('input', () => { dL = parseFloat(sliderL.value); training = false; status = ''; syncSliders(); });
+  document.querySelectorAll('.dpo-beta-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.dpo-beta-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      beta = parseFloat(btn.dataset.beta);
+      training = false;
+      status = '';
+    });
+  });
+  document.getElementById('dpo-train').addEventListener('click', () => { training = true; status = 'training...'; });
+  document.getElementById('dpo-reset').addEventListener('click', () => {
+    dW = START_W; dL = START_L; training = false; status = ''; syncSliders();
+  });
+
+  function trainFrame() {
+    if (!training) return;
+    const g = sigmoid(-margin());
+    const atLimit = dW >= LIM && dL <= -LIM;
+    if (g < 0.1) {
+      training = false;
+      status = 'Learned: push below 0.1 after drifting ' + (Math.abs(dW) + Math.abs(dL)).toFixed(1) + ' from the reference';
+      return;
+    }
+    if (atLimit) {
+      training = false;
+      status = 'Hit the slider limits while still pushing (weight ' + g.toFixed(2) + ')';
+      return;
+    }
+    // Gradient descent on L_DPO: chosen log-ratio up, rejected down, scaled by sigma(-margin)
+    dW = Math.min(LIM, dW + 0.12 * g);
+    dL = Math.max(-LIM, dL - 0.12 * g);
+    syncSliders();
+  }
+
+  function box(x, y, label, color, filled) {
+    ctx.font = '600 10.5px ' + FONT_SANS;
+    const bw = ctx.measureText(label).width + 20;
+    ctx.fillStyle = filled ? color : '#fff';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    roundRect(ctx, x, y, bw, 26, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = filled ? '#fff' : color;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x + bw / 2, y + 17);
+    return x + bw;
+  }
+  function arrow(x0, x1, y) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 3, y);
+    ctx.lineTo(x1 - 4, y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x1 - 3, y);
+    ctx.lineTo(x1 - 8, y - 3.5);
+    ctx.lineTo(x1 - 8, y + 3.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function route(y, name, steps, note, emphasis) {
+    ctx.globalAlpha = emphasis ? 1 : 0.55;
+    ctx.font = '700 10px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.textAlign = 'left';
+    ctx.fillText(name, 24, y + 17);
+    let x = 80;
+    steps.forEach(([label, col, filled], i) => {
+      const end = box(x, y, label, col, filled);
+      if (i < steps.length - 1) { arrow(end, end + 22, y + 13); x = end + 22; } else { x = end; }
+    });
+    ctx.font = 'italic 10.5px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.textAlign = 'left';
+    ctx.fillText(note, x + 12, y + 17);
+    ctx.globalAlpha = 1;
+  }
+
+  function card(y, kind, title, text, value) {
+    const x = 24, cw = 312, ch = 98;
+    const col = kind === 'chosen' ? SIG.rl : SIG.warn;
+    ctx.fillStyle = kind === 'chosen' ? '#ECFDF5' : '#FEF2F2';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.2;
+    roundRect(ctx, x, y, cw, ch, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.font = '700 9.5px ' + FONT_SANS;
+    ctx.fillStyle = col;
+    ctx.fillText(title, x + 12, y + 17);
+    ctx.font = '11px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    wrapText(ctx, text, x + 12, y + 34, cw - 24, 14, 2);
+
+    // log-ratio gauge, centered at 0 (unchanged from the reference)
+    const gx = x + 12, gw = cw - 24, gy = y + 70, mid = gx + gw / 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.07)';
+    ctx.fillRect(gx, gy, gw, 6);
+    ctx.fillStyle = col;
+    const vx = mid + (value / LIM) * (gw / 2);
+    ctx.fillRect(Math.min(mid, vx), gy, Math.abs(vx - mid), 6);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(mid - 0.5, gy - 3, 1, 12);
+    ctx.font = '9.5px ' + FONT_MONO;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillText('log π/π_ref = ' + fmt(value) + (value > 0.02 ? '  (likelier than reference)' : value < -0.02 ? '  (less likely than reference)' : '  (unchanged)'), gx, gy + 20);
+  }
+
+  function draw() {
+    trainFrame();
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+
+    // Route strip
+    route(14, 'RLHF', [
+      ['Preference pairs', SIG.pref, false],
+      ['Train reward model', SIG.pref, false],
+      ['PPO: sample, score, update', SIG.pref, false],
+      ['Policy', 'rgba(0,0,0,0.7)', true]
+    ], '2 extra parts', false);
+    route(52, 'DPO', [
+      ['Preference pairs', SIG.pref, false],
+      ['DPO loss on the pairs', SIG.pref, true],
+      ['Policy', 'rgba(0,0,0,0.7)', true]
+    ], 'no reward model, no sampling during training', true);
+
+    ctx.strokeStyle = 'rgba(0,0,0,0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(24, 96);
+    ctx.lineTo(w - 24, 96);
+    ctx.stroke();
+
+    // Left: the pair
+    ctx.textAlign = 'left';
+    ctx.font = '700 9.5px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillText('PROMPT', 24, 118);
+    ctx.font = '11.5px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillText('Summarize this bug report for the on-call engineer.', 24, 134);
+    card(146, 'chosen', 'CHOSEN  y_w', 'Login fails for SSO users since the 2.3 deploy. Rollback fixes it. 40 tickets so far.', dW);
+    card(254, 'rejected', 'REJECTED  y_l', 'There appears to be an issue some users may be experiencing when logging in, possibly related to...', dL);
+
+    const m = margin();
+    const loss = softplus(-m);
+    const g = sigmoid(-m);
+    ctx.font = '10.5px ' + FONT_MONO;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillText('margin = β × (chosen - rejected)', 24, 376);
+    ctx.fillText('       = ' + beta + ' × (' + fmt(dW) + ' - ' + fmt(dL) + ') = ' + fmt(m), 24, 392);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillText('drift from reference = ' + (Math.abs(dW) + Math.abs(dL)).toFixed(2), 24, 410);
+    if (status) {
+      ctx.font = '600 10.5px ' + FONT_SANS;
+      ctx.fillStyle = SIG.accent;
+      ctx.fillText(status, 24, 430);
+    }
+
+    // Right: loss curve
+    const px = 392, py = 124, pw = 262, ph = 240;
+    const xMin = -6, xMax = 6, yMax = 6.2;
+    const X = v => px + (v - xMin) / (xMax - xMin) * pw;
+    const Y = v => py + ph - (v / yMax) * ph;
+
+    ctx.fillStyle = 'rgba(185,28,28,0.04)';
+    ctx.fillRect(px, py, pw / 2, ph);
+    ctx.fillStyle = 'rgba(5,150,105,0.05)';
+    ctx.fillRect(px + pw / 2, py, pw / 2, ph);
+    ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px, py + ph);
+    ctx.lineTo(px + pw, py + ph);
+    ctx.stroke();
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(X(0), py);
+    ctx.lineTo(X(0), py + ph);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = '600 9.5px ' + FONT_SANS;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = SIG.warn;
+    ctx.fillText('ranked wrong', px + pw / 4, py + 14);
+    ctx.fillStyle = SIG.rl;
+    ctx.fillText('ranked right', px + 3 * pw / 4, py + 14);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.font = '9.5px ' + FONT_SANS;
+    ctx.fillText('margin', px + pw / 2, py + ph + 26);
+    ['-6', '0', '+6'].forEach((t, i) => ctx.fillText(t, px + i * pw / 2, py + ph + 13));
+    ctx.save();
+    ctx.translate(px - 14, py + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('DPO loss', 0, 0);
+    ctx.restore();
+
+    ctx.strokeStyle = SIG.pref;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const v = xMin + (xMax - xMin) * i / 120;
+      const y = Y(Math.min(yMax, softplus(-v)));
+      if (i === 0) ctx.moveTo(X(v), y); else ctx.lineTo(X(v), y);
+    }
+    ctx.stroke();
+
+    const mc = Math.max(xMin, Math.min(xMax, m));
+    ctx.fillStyle = SIG.accent;
+    ctx.beginPath();
+    ctx.arc(X(mc), Y(Math.min(yMax, loss)), 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.font = '10.5px ' + FONT_MONO;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillText('loss = -log σ(margin) = ' + loss.toFixed(3), px, 410);
+    ctx.fillText('push = σ(-margin)     = ' + g.toFixed(3), px, 426);
+
+    // Gradient weight meter
+    const mx = 676, my = 124, mh = 240;
+    ctx.fillStyle = 'rgba(0,0,0,0.06)';
+    roundRect(ctx, mx, my, 18, mh, 4);
+    ctx.fill();
+    ctx.fillStyle = SIG.accent;
+    roundRect(ctx, mx, my + mh * (1 - g), 18, mh * g, 4);
+    ctx.fill();
+    ctx.font = '600 9px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.textAlign = 'center';
+    ctx.fillText('push', mx + 9, my + mh + 13);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ============================================
+   FIGURE 4 - Let It Try, Then Grade (GRPO)
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-grpo');
+  if (!init) return;
+  const { ctx, w, h } = init;
+
+  // Four answering strategies; acc = chance the final answer is exactly 408
+  const S = [
+    { name: 'Work it out', ex: '340 + 68 = 408', col: '#059669', p0: 0.20, acc: 0.85 },
+    { name: 'Rush it', ex: 'about 400, so 398', col: '#D97706', p0: 0.35, acc: 0.15 },
+    { name: 'Guess', ex: '412', col: '#6B7280', p0: 0.30, acc: 0.20 },
+    { name: 'List options', ex: '398, 408, or 418', col: '#B91C1C', p0: 0.15, acc: 0 }
+  ];
+  const G = 8, LR = 1.0, MAX_UPDATES = 60;
+
+  function attempt(k) {
+    const ok = Math.random() < S[k].acc;
+    if (k === 0) return ok ? { final: 408, text: '340+68 = 408' } : { final: 418, text: '340+78 = 418' };
+    if (k === 1) return ok ? { final: 408, text: 'about 408' } : { final: 398, text: 'about 398' };
+    if (k === 2) {
+      const wrong = [384, 400, 412, 420][Math.floor(Math.random() * 4)];
+      return ok ? { final: 408, text: '408' } : { final: wrong, text: String(wrong) };
+    }
+    return { final: null, text: '398, 408, or 418' };
+  }
+
+  const graders = {
+    exact: { desc: 'Exact match: reward 1 only if the final answer is exactly 408',
+      score: (k, a) => a.final === 408 ? 1 : 0,
+      expect: k => S[k].acc },
+    rubric: { desc: 'Rubric judge: 0 to 1 for a correct answer and shown work',
+      score: (k, a) => {
+        const ok = a.final === 408;
+        const base = [ok ? 0.95 : 0.6, ok ? 0.7 : 0.3, ok ? 0.5 : 0.05, 0.1][k];
+        return Math.max(0, Math.min(1, base + (Math.random() - 0.5) * 0.08));
+      },
+      expect: k => [0.95 * 0.85 + 0.6 * 0.15, 0.7 * 0.15 + 0.3 * 0.85, 0.5 * 0.2 + 0.05 * 0.8, 0.1][k] },
+    weak: { desc: 'Weak checker: reward 1 if "408" appears anywhere in the answer',
+      score: (k, a) => a.text.indexOf('408') >= 0 ? 1 : 0,
+      expect: k => k === 3 ? 1 : S[k].acc }
+  };
+
+  let grader = 'exact';
+  let z, group, history, disp, running = 0, flatGroup = false;
+
+  function probs() {
+    const m = Math.max(...z);
+    const e = z.map(v => Math.exp(v - m));
+    const s = e.reduce((a, b) => a + b, 0);
+    return e.map(v => v / s);
+  }
+  function stats() {
+    const p = probs();
+    return {
+      reward: p.reduce((a, v, k) => a + v * graders[grader].expect(k), 0),
+      acc: p.reduce((a, v, k) => a + v * S[k].acc, 0)
+    };
+  }
+  function reset() {
+    z = S.map(s => Math.log(s.p0));
+    disp = S.map(s => s.p0);
+    group = null;
+    flatGroup = false;
+    running = 0;
+    history = [stats()];
+  }
+  function update() {
+    if (history.length > MAX_UPDATES) return;
+    const p = probs();
+    group = [];
+    for (let i = 0; i < G; i++) {
+      let u = Math.random(), k = 0;
+      while (k < S.length - 1 && u > p[k]) { u -= p[k]; k++; }
+      const a = attempt(k);
+      group.push({ k, a, r: graders[grader].score(k, a) });
+    }
+    const mean = group.reduce((s, g) => s + g.r, 0) / G;
+    const std = Math.sqrt(group.reduce((s, g) => s + (g.r - mean) * (g.r - mean), 0) / G);
+    flatGroup = std < 1e-9;
+    group.forEach(g => { g.adv = flatGroup ? 0 : (g.r - mean) / std; });
+    // Policy gradient on the softmax: sum_i A_i * (onehot(s_i) - p) / G
+    const grad = S.map(() => 0);
+    group.forEach(g => { S.forEach((_, k) => { grad[k] += g.adv * ((g.k === k ? 1 : 0) - p[k]) / G; }); });
+    z = z.map((v, k) => v + LR * grad[k]);
+    history.push(stats());
+  }
+  reset();
+
+  document.getElementById('grpo-step').addEventListener('click', () => { running = 0; update(); });
+  document.getElementById('grpo-run').addEventListener('click', () => { running = 20; });
+  document.getElementById('grpo-reset').addEventListener('click', reset);
+  document.querySelectorAll('.grpo-grader-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.grpo-grader-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      grader = btn.dataset.grader;
+      reset();
+    });
+  });
+
+  let frame = 0;
+  function draw() {
+    frame++;
+    if (running > 0 && frame % 8 === 0) { update(); running--; }
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = 'left';
+    ctx.font = '600 13px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillText('Prompt: What is 17 × 24?', 24, 26);
+    ctx.font = '11px ' + FONT_SANS;
+    ctx.fillStyle = grader === 'weak' ? SIG.warn : 'rgba(0,0,0,0.55)';
+    ctx.textAlign = 'right';
+    ctx.fillText(graders[grader].desc, w - 24, 26);
+
+    // Group of attempts
+    const cw = (w - 48 - 7 * 8) / 8, cy = 42, ch = 72;
+    ctx.textAlign = 'left';
+    if (!group) {
+      ctx.fillStyle = 'rgba(0,0,0,0.03)';
+      roundRect(ctx, 24, cy, w - 48, ch + 66, 6);
+      ctx.fill();
+      ctx.font = '12px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.textAlign = 'center';
+      ctx.fillText('Press "Sample group + update" to draw 8 attempts from the current policy', w / 2, cy + 74);
+    } else {
+      group.forEach((g, i) => {
+        const x = 24 + i * (cw + 8);
+        const s = S[g.k];
+        ctx.fillStyle = '#FAFAF9';
+        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+        ctx.lineWidth = 1;
+        roundRect(ctx, x, cy, cw, ch, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = s.col;
+        ctx.fillRect(x, cy, cw, 4);
+        ctx.textAlign = 'center';
+        ctx.font = '600 8.5px ' + FONT_SANS;
+        ctx.fillStyle = s.col;
+        ctx.fillText(s.name, x + cw / 2, cy + 17);
+        ctx.font = '9px ' + FONT_MONO;
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        if (g.a.text.length > 11) {
+          ctx.fillText('398, 408,', x + cw / 2, cy + 33);
+          ctx.fillText('or 418', x + cw / 2, cy + 45);
+        } else {
+          ctx.fillText(g.a.text, x + cw / 2, cy + 38);
+        }
+        ctx.font = '600 10px ' + FONT_MONO;
+        ctx.fillStyle = g.r >= 0.5 ? SIG.rl : SIG.warn;
+        ctx.fillText('r = ' + (grader === 'rubric' ? g.r.toFixed(2) : g.r.toFixed(0)), x + cw / 2, cy + 63);
+
+        // Advantage bar
+        const mid = cy + ch + 34;
+        const bh = Math.max(-28, Math.min(28, g.adv * 16));
+        ctx.fillStyle = bh >= 0 ? SIG.rl : SIG.warn;
+        ctx.fillRect(x + cw / 2 - 9, bh >= 0 ? mid - bh : mid, 18, Math.abs(bh));
+        ctx.font = '9px ' + FONT_MONO;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillText('A ' + (g.adv >= 0 ? '+' : '') + g.adv.toFixed(2), x + cw / 2, cy + ch + 74);
+      });
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+      ctx.beginPath();
+      ctx.moveTo(24, cy + ch + 34);
+      ctx.lineTo(w - 24, cy + ch + 34);
+      ctx.stroke();
+      if (flatGroup) {
+        ctx.font = '600 11px ' + FONT_SANS;
+        ctx.fillStyle = SIG.accent;
+        ctx.textAlign = 'center';
+        ctx.fillText('All 8 rewards are equal: every advantage is 0, so this group teaches nothing', w / 2, cy + ch + 30);
+      }
+    }
+
+    // Policy over strategies
+    const p = probs();
+    const py = 206;
+    ctx.textAlign = 'left';
+    ctx.font = '600 10px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillText('STRATEGY', 24, py);
+    ctx.fillText('EXAMPLE ANSWER', 168, py);
+    ctx.fillText('POLICY: PROBABILITY OF CHOOSING IT', 330, py);
+    S.forEach((s, k) => {
+      disp[k] += (p[k] - disp[k]) * 0.2;
+      const y = py + 12 + k * 24;
+      ctx.fillStyle = s.col;
+      ctx.beginPath();
+      ctx.arc(30, y + 7, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '600 11px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillText(s.name, 40, y + 11);
+      ctx.font = '10px ' + FONT_MONO;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillText(s.ex, 168, y + 11);
+      const bx = 330, bw = 320;
+      ctx.fillStyle = 'rgba(0,0,0,0.05)';
+      ctx.fillRect(bx, y + 2, bw, 10);
+      ctx.fillStyle = s.col;
+      ctx.fillRect(bx, y + 2, bw * disp[k], 10);
+      ctx.font = '10px ' + FONT_MONO;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.textAlign = 'right';
+      ctx.fillText((disp[k] * 100).toFixed(0) + '%', w - 24, y + 11);
+      ctx.textAlign = 'left';
+    });
+
+    // Reward vs true accuracy over updates
+    const cx = 24, cyy = 340, cwid = w - 48, chh = 112;
+    ctx.font = '600 10px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    const last = history[history.length - 1];
+    ctx.fillText('AFTER ' + (history.length - 1) + ' UPDATES', cx, cyy - 8);
+    ctx.fillStyle = SIG.accent;
+    ctx.fillText('reward ' + (last.reward * 100).toFixed(0) + '%', cx + 150, cyy - 8);
+    ctx.fillStyle = SIG.rl;
+    ctx.fillText('true accuracy ' + (last.acc * 100).toFixed(0) + '%', cx + 250, cyy - 8);
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, cyy);
+    ctx.lineTo(cx, cyy + chh);
+    ctx.lineTo(cx + cwid, cyy + chh);
+    ctx.stroke();
+    ctx.font = '9px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillText('100%', cx + 4, cyy + 9);
+    ctx.textAlign = 'right';
+    ctx.fillText('updates', cx + cwid, cyy + chh + 12);
+    ctx.textAlign = 'left';
+    const n = Math.max(30, history.length - 1);
+    function line(key, color, dash) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      history.forEach((v, i) => {
+        const x = cx + (i / n) * cwid;
+        const y = cyy + chh - v[key] * chh;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    line('reward', SIG.accent, []);
+    line('acc', SIG.rl, [5, 4]);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ============================================
+   FIGURE 5 - Real Recipes, Side by Side
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-recipes');
+  if (!init) return;
+  const { canvas, ctx, w, h } = init;
+
+  const recipes = [
+    { name: 'InstructGPT', meta: '2022 · OpenAI', start: ['GPT-3', 'pretrained'],
+      stages: [
+        { l: 'SFT', s: '~13k prompts', sig: 'demo' },
+        { l: 'Reward model', s: '33k prompts ranked', sig: 'pref' },
+        { l: 'PPO vs reward model', s: '31k prompts + KL', sig: 'pref', rlTag: true }
+      ],
+      detail: 'Labelers wrote demonstrations for about 13k prompts (SFT), ranked 4 to 9 outputs per prompt to train a 6B reward model, then PPO optimized against that model with a per-token KL penalty to the SFT model. Outputs of the 1.3B model were preferred to those of the 175B GPT-3.',
+      src: 'Ouyang et al., 2022' },
+    { name: 'Llama 3', meta: '2024 · Meta', start: ['Llama 3', 'pretrained'], loop: '× 6 rounds',
+      stages: [
+        { l: 'Reward model', s: 'new human prefs', sig: 'pref' },
+        { l: 'SFT on best-of-K', s: 'K = 10 to 30', sig: 'demo' },
+        { l: 'DPO', s: 'preference pairs', sig: 'pref' }
+      ],
+      detail: 'Six rounds. Each round collects new preference annotations, trains a reward model, uses it to keep the best of 10 to 30 sampled responses per prompt as SFT data, fine-tunes with prompt tokens masked, then runs DPO. Synthetic data is sampled from the latest models each cycle.',
+      src: 'Grattafiori et al., 2024' },
+    { name: 'Tulu 3', meta: '2024 · Ai2', start: ['Llama 3.1', 'base'],
+      stages: [
+        { l: 'SFT', s: '939k prompts', sig: 'demo' },
+        { l: 'DPO', s: '270k+ pairs (8B)', sig: 'pref' },
+        { l: 'RLVR (PPO)', s: '29,946 prompts', sig: 'rl' }
+      ],
+      detail: 'A fully open recipe on Llama 3.1 base models: SFT on about 939k prompts, length-normalized DPO on on-policy and off-policy preference data (270k+ pairs for the 8B model), then RLVR with PPO on 29,946 math and instruction-following prompts, with a reward of 10 if verified and 0 otherwise.',
+      src: 'Lambert et al., 2024' },
+    { name: 'DeepSeek-R1-Zero', meta: '2025 · DeepSeek', start: ['DeepSeek-V3', 'base'],
+      stages: [
+        { l: 'RL (GRPO)', s: 'rule rewards only', sig: 'rl' }
+      ],
+      detail: 'RL applied directly to the base model with GRPO and rule-based accuracy and format rewards, and no SFT at all. AIME 2024 pass@1 rose from 15.6% to 77.9% over training, but the outputs suffered from poor readability and language mixing.',
+      src: 'DeepSeek-AI, 2025' },
+    { name: 'DeepSeek-R1', meta: '2025 · DeepSeek', start: ['DeepSeek-V3', 'base'],
+      stages: [
+        { l: 'Cold-start SFT', s: 'thousands', sig: 'demo' },
+        { l: 'RL (GRPO)', s: 'reasoning', sig: 'rl' },
+        { l: 'RS + SFT', s: 'reasoning + general', sig: 'demo' },
+        { l: 'RL', s: 'rules + reward models', sig: 'rl', mix: 'pref' }
+      ],
+      detail: 'Thousands of cold-start examples set a readable format, RL with rule rewards builds reasoning, rejection sampling plus SFT adds writing and general skills, and a final RL stage combines rule rewards with reward models for helpfulness and harmlessness. The distilled small models are SFT on 800k R1 outputs.',
+      src: 'DeepSeek-AI, 2025' },
+    { name: 'Harvey Tenet', meta: '2026 · Harvey + Fireworks', start: ['Kimi K3', 'open weights'],
+      stages: [
+        { l: 'Async RL', s: 'expert rubrics, LLM judge', sig: 'rl' }
+      ],
+      detail: 'Starts from Moonshot\'s open-weight Kimi K3. Harvey post-trained it with Fireworks using asynchronous RL in simulated legal work environments, each attempt graded by an LLM judge against an expert rubric. Self-reported: almost twice as many held-out benchmark tasks completed as Kimi K3.',
+      src: 'Harvey and Fireworks, 2026' }
+  ];
+
+  const rowY0 = 46, rowH = 44, nameX = 24, startX = 168, startW = 92, stagesX = 284, stagesW = w - 24 - 284;
+  let selected = 0;
+
+  const buttons = document.querySelectorAll('.recipe-btn');
+  function select(i) {
+    selected = i;
+    buttons.forEach(b => b.classList.toggle('active', parseInt(b.dataset.recipe, 10) === i));
+  }
+  buttons.forEach(btn => btn.addEventListener('click', () => select(parseInt(btn.dataset.recipe, 10))));
+
+  function rowAt(e) {
+    const p = canvasPoint(canvas, w, h, e);
+    const i = Math.floor((p.y - rowY0) / rowH);
+    return i >= 0 && i < recipes.length ? i : null;
+  }
+  canvas.addEventListener('mousemove', e => {
+    const i = rowAt(e);
+    if (i != null && i !== selected) select(i);
+    canvas.style.cursor = i != null ? 'pointer' : 'default';
+  });
+  canvas.addEventListener('click', e => {
+    const i = rowAt(e);
+    if (i != null) select(i);
+  });
+
+  function stageBox(x, y, bw, bh, st) {
+    if (st.mix) {
+      ctx.save();
+      roundRect(ctx, x, y, bw, bh, 5);
+      ctx.clip();
+      ctx.fillStyle = SIG[st.sig];
+      ctx.fillRect(x, y, bw / 2, bh);
+      ctx.fillStyle = SIG[st.mix];
+      ctx.fillRect(x + bw / 2, y, bw / 2, bh);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = SIG[st.sig];
+      roundRect(ctx, x, y, bw, bh, 5);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.font = '600 10.5px ' + FONT_SANS;
+    ctx.fillText(st.l, x + bw / 2, y + 14);
+    ctx.font = '9px ' + FONT_SANS;
+    ctx.globalAlpha = 0.9;
+    ctx.fillText(st.s, x + bw / 2, y + 27);
+    ctx.globalAlpha = 1;
+    if (st.rlTag) {
+      ctx.fillStyle = '#fff';
+      roundRect(ctx, x + bw - 22, y - 6, 20, 12, 3);
+      ctx.fill();
+      ctx.fillStyle = SIG.rl;
+      ctx.font = '700 8px ' + FONT_SANS;
+      ctx.fillText('RL', x + bw - 12, y + 3);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+
+    // Legend
+    const legend = [['starting model', SIG.pre], ['demonstrations', SIG.demo], ['comparisons', SIG.pref], ['rewards', SIG.rl]];
+    let lx = 24;
+    ctx.font = '600 10.5px ' + FONT_SANS;
+    ctx.textAlign = 'left';
+    for (const [label, col] of legend) {
+      ctx.fillStyle = col;
+      roundRect(ctx, lx, 14, 12, 12, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillText(label, lx + 17, 24);
+      lx += ctx.measureText(label).width + 40;
+    }
+
+    recipes.forEach((r, i) => {
+      const y = rowY0 + i * rowH;
+      const isSel = i === selected;
+      if (isSel) {
+        ctx.fillStyle = 'rgba(190,18,60,0.06)';
+        roundRect(ctx, 16, y + 1, w - 32, rowH - 2, 6);
+        ctx.fill();
+      }
+      ctx.globalAlpha = isSel ? 1 : 0.62;
+
+      ctx.textAlign = 'left';
+      ctx.font = '600 11.5px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.82)';
+      ctx.fillText(r.name, nameX, y + 20);
+      ctx.font = '9.5px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillText(r.meta, nameX, y + 34);
+
+      // Starting checkpoint
+      const by = y + 6, bh = rowH - 12;
+      ctx.fillStyle = '#F3F4F6';
+      ctx.strokeStyle = '#D1D5DB';
+      ctx.lineWidth = 1;
+      roundRect(ctx, startX, by, startW, bh, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.font = '600 10px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillText(r.start[0], startX + startW / 2, by + 14);
+      ctx.font = '9px ' + FONT_SANS;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillText(r.start[1], startX + startW / 2, by + 26);
+
+      // Arrow into the stages
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(startX + startW + 4, y + rowH / 2);
+      ctx.lineTo(stagesX - 6, y + rowH / 2);
+      ctx.stroke();
+
+      // Stages
+      const n = r.stages.length;
+      const gap = 8;
+      const loopW = r.loop ? 104 : 0;
+      let bw = (stagesW - loopW - (n - 1) * gap) / n;
+      bw = Math.min(bw, 200);
+      r.stages.forEach((st, k) => stageBox(stagesX + k * (bw + gap), by, bw, bh, st));
+      if (r.loop) {
+        const lx0 = stagesX + n * (bw + gap) + 4;
+        ctx.strokeStyle = SIG.accent;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(lx0 + 14, y + rowH / 2, 11, Math.PI * 0.2, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.fillStyle = SIG.accent;
+        ctx.font = '700 11px ' + FONT_SANS;
+        ctx.textAlign = 'left';
+        ctx.fillText(r.loop, lx0 + 30, y + rowH / 2 + 4);
+      }
+      ctx.globalAlpha = 1;
+    });
+
+    // Detail panel
+    const r = recipes[selected];
+    const px = 24, py = rowY0 + recipes.length * rowH + 14, pw = w - 48, ph = h - py - 14;
+    ctx.fillStyle = '#FAFAF9';
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, px, py, pw, ph, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.font = '600 13px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillText(r.name + ' (' + r.meta.split(' · ')[0] + ')', px + 16, py + 24);
+    ctx.font = '11.5px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    wrapText(ctx, r.detail, px + 16, py + 44, pw - 32, 16, 4);
+    ctx.font = '10px ' + FONT_SANS;
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillText('Source: ' + r.src, px + 16, py + ph - 12);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

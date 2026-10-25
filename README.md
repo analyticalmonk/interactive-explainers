@@ -6,6 +6,7 @@ Pure HTML/CSS/vanilla JS - no dependencies, no build step, no bundler.
 
 ## Articles
 
+- **[Post-Training, Untangled: SFT, DPO, RL, and Where Fine-Tuning Fits](post-training/)** - Is post-training just fine-tuning with a new name? What SFT, DPO, and RL each learn from, how real models stack them, and who post-trains models now. 5 interactive figures.
 - **[Embedding OpenAI Codex: The App Server and SDKs](codex-embedding/)** - How to embed OpenAI's Codex agent in your own software: the agent loop, the two controls that fence it in, the app-server JSON-RPC protocol, and why the TypeScript and Python SDKs are not the same thing underneath. 5 interactive figures.
 - **[Stagehand: Inside the AI-Driven Browser Automation Framework](stagehand/)** - How Browserbase's Stagehand framework mixes deterministic code with AI-resolved instructions so browser automations survive redesigns. 5 interactive figures.
 - **[Superpowers: The Anatomy of an Agent Skill](superpowers/)** - How the 200k-star Superpowers framework bootstraps itself into every session and what makes one agent skill stick where another gets ignored. 4 interactive figures.
