@@ -696,11 +696,28 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
 
       <h3>Tools and permissions</h3>
       <p>
-        The model acts only through <strong>tools</strong>. Two separate controls sit in front of
-        them. A <strong>sandbox mode</strong> limits what file changes are possible
-        (<code>read-only</code>, <code>workspace-write</code>, or <code>danger-full-access</code>),
-        and an <strong>approval policy</strong> decides whether you are asked when the model wants
-        more. New sessions start in <code>workspace-write</code> with approvals on.
+        A model can't open a file or run a command itself. It can only reply. So the request
+        in each step carries a list of <strong>tools</strong>, which are actions <code>dsh</code> can run for it,
+        such as <code>read</code>, <code>grep</code>, <code>write</code>, and <code>bash</code>. To
+        use one, the model replies with the tool's name and its inputs. That reply is a
+        <strong>tool call</strong>:
+      </p>
+      <code class="code-block">{
+  <span class="key">"name"</span>: <span class="str">"read"</span>,
+  <span class="key">"input"</span>: { <span class="key">"file_path"</span>: <span class="str">"src/pricing/discount.js"</span> }
+}</code>
+      <p>
+        <code>dsh</code> runs the tool and puts the result in the next request. These are stages 3
+        and 4 in Figure 2. Since every action passes through <code>dsh</code>, it can refuse one.
+      </p>
+      <p>
+        Two settings decide what it refuses. The <strong>sandbox mode</strong> limits which files a
+        tool can change: none (<code>read-only</code>), those in your project and the system's
+        temporary folders (<code>workspace-write</code>), or any
+        (<code>danger-full-access</code>). The <strong>approval policy</strong> covers a call that
+        needs more than the sandbox mode allows. With <code>ask</code>, you get to approve or reject
+        it. With <code>never</code>, it is rejected without asking you. New sessions start with
+        <code>workspace-write</code> and <code>ask</code>.
       </p>
 
       <h3>Routes and adapters</h3>

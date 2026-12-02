@@ -207,6 +207,9 @@ identical and each step's messages were the previous step's messages plus new on
   "[sandbox: file access denied under workspace-write mode]". [run]
 - Network is not confined: `curl` from the bash tool reached a server on the host. [run] "Network and
   process visibility are outside this vocabulary." docs/subsystems/sandbox.md [src]
+- Approval policy: `ask` goes to the user (fails closed if nobody can answer), `never` rejects without
+  asking. docs/subsystems/approval.md [src]. The `bash` tool definition has `sandbox_permissions` for
+  retrying a blocked command with a wider mode, "the retry asks the user for approval". [run]
 - Sandbox runners: Linux bwrap then Landlock, macOS Seatbelt, Windows ACL; fails closed when none
   works. packages/sandbox/sandbox-local/README.md
 
