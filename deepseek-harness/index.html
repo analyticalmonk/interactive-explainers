@@ -764,27 +764,44 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       </div>
 
       <h3>What left, and when</h3>
+      <p>Four requests left the machine, in this order:</p>
+      <ul>
+        <li><strong>Request 1, 24.9&nbsp;KB</strong>
+          <ul>
+            <li>Sent: the system prompt, the question, the root <code>AGENTS.md</code>, the working
+              directory path, the sandbox policy, and 23 tool definitions. The tool definitions are
+              20.5&nbsp;KB of it.</li>
+            <li>Not sent: source code, a file listing, or git status.</li>
+          </ul>
+        </li>
+        <li><strong>Title request, 0.8&nbsp;KB</strong>
+          <ul>
+            <li>Sent: your first message and a short instruction, asking the same model for a session
+              title.</li>
+            <li>Not sent: anything from the project.</li>
+          </ul>
+        </li>
+        <li><strong>Request 2, 25.6&nbsp;KB</strong>
+          <ul>
+            <li>Added to request 1: the model's <code>grep</code> and <code>glob</code> calls and
+              their results.</li>
+            <li>This is the first source code to leave. A <code>grep</code> result includes the
+              matching lines, so three lines of code were sent before any file was opened.</li>
+          </ul>
+        </li>
+        <li><strong>Request 3, 26.5&nbsp;KB</strong>
+          <ul>
+            <li>Added to request 2: the model's <code>read</code> call, all of
+              <code>discount.js</code>, and <code>src/pricing/AGENTS.md</code>.</li>
+          </ul>
+        </li>
+      </ul>
       <p>
-        The first request held the question, the root <code>AGENTS.md</code>, the working directory
-        path, the sandbox policy, and 23 tool definitions. It held no source code, no file listing,
-        and no git status. About 20&nbsp;KB of its 25&nbsp;KB was tool definitions.
-      </p>
-      <p>
-        Source code first left in the second request, and it got there through <code>grep</code>.
-        A search result includes the matching lines, so three lines of code were sent before any
-        file was opened. The full file went out in the third request, together with
-        <code>src/pricing/AGENTS.md</code>.
-      </p>
-      <p>
-        The model never asked for that second file. <code>dsh</code> added it because the model had
-        just read something in its folder, with a note that the instructions apply to work under
-        <code>src/pricing</code> and take precedence over broader ones. It made no difference to this
-        question, but if you next asked for a change to the discount, the model would already know
-        not to round.
-      </p>
-      <p>
-        A fourth request ran on the side: a short one asking the same model for a session title. It
-        contained your first message and nothing from the project.
+        The model never asked for <code>src/pricing/AGENTS.md</code>. <code>dsh</code> added it
+        because the model had just read something in its folder, with a note that the instructions
+        apply to work under <code>src/pricing</code> and take precedence over broader ones. It made
+        no difference to this question, but if you next asked for a change to the discount, the model
+        would already know not to round.
       </p>
 
       <h3>How a result gets into the next request</h3>
