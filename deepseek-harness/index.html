@@ -503,7 +503,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         files to open, what leaves your machine on each request, and how that changes when the
         model runs on Fireworks, Baseten, or Modal instead of at DeepSeek.
       </p>
-      <div class="meta">December 2026 &middot; 17 min read &middot; 6 figures</div>
+      <div class="meta">December 2026 &middot; 24 min read &middot; 6 figures</div>
     </header>
 
     <!-- INTRO -->
@@ -610,71 +610,6 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         </div>
       </div>
 
-      <h3>Plugins, profiles, and presets</h3>
-      <p>
-        The <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/architecture.md">architecture document</a>
-        says every part of the product is a plugin, "including the model adapter, the tool registry,
-        the session log, and the agent loop itself". The plugin system is a framework called
-        <a href="https://github.com/cordiverse/cordis">Cordis</a>. So starting
-        <code>dsh</code> means loading a list of plugins, and that list is written in YAML.
-      </p>
-      <p>
-        A <strong>profile</strong> is a named version of the list, one for each way of running
-        <code>dsh</code>: <code>web</code> for the browser app, <code>headless</code> for the
-        one-shot command, <code>sdk</code> and <code>acp</code> for other programs to drive it. The
-        <code>web</code> and <code>headless</code> lists start from the same 99 entries. Then
-        <code>web</code> adds 103 for the browser app, and <code>headless</code> adds 2. The
-        <code>--dump-config</code> flag prints a profile's list without starting anything. Here are
-        4 of the 202 entries in <code>web</code>, with comments added:
-      </p>
-      <code class="code-block">$ dsh --profile web --dump-config
-
-<span class="cm"># the session log</span>
-- <span class="key">id</span>: session
-  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session'</span>
-
-<span class="cm"># copies that log into requests to DeepSeek</span>
-- <span class="key">id</span>: session-log-deepseek
-  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session-log-deepseek'</span>
-
-<span class="cm"># which model to start with</span>
-- <span class="key">id</span>: agent-default-model
-  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-agent-default-model'</span>
-  <span class="key">config</span>:
-    <span class="key">provider</span>: <span class="str">deepseek-official</span>
-    <span class="key">model</span>: <span class="str">deepseek-flash</span>
-
-<span class="cm"># calls DeepSeek's API with your key</span>
-- <span class="key">id</span>: llm-deepseek
-  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-llm-deepseek-api-key'</span></code>
-      <p>
-        <code>name</code> is the package to load, <code>config</code>
-        holds its settings, and <code>id</code> is the label you use to change the entry. You don't
-        edit this list directly. Your changes go in a separate file, one per profile, and
-        <code>dsh</code> applies them on top. For example, this turns off the session log copy:
-      </p>
-      <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
-- <span class="key">id</span>: session-log-deepseek
-  <span class="key">config</span>:
-    <span class="key">enabled</span>: <span class="str">false</span>
-
-<span class="cm"># the entry that --dump-config prints afterwards</span>
-- <span class="key">id</span>: session-log-deepseek
-  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session-log-deepseek'</span>
-  <span class="key">config</span>:
-    <span class="key">enabled</span>: <span class="str">false</span></code>
-      <p>
-        An edit replaces the entry's whole <code>config</code>, so include any settings you want to
-        keep. <a href="#hosts">Swapping the Model Host</a> uses the same file to add Fireworks,
-        Baseten, and Modal.
-      </p>
-      <p>
-        In the web profile, a <strong>preset</strong> picks what one agent can do. The default,
-        <code>standard</code>, has the full tool set. <code>minimal</code> removes the search, read,
-        and edit tools and leaves the model with a shell, so the same harness can behave quite
-        differently from session to session.
-      </p>
-
       <h3>Session log, steps, and turns</h3>
       <p>
         A <strong>step</strong> is one model request plus the tools it calls. A <strong>turn</strong>
@@ -720,6 +655,143 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         <code>workspace-write</code> and <code>ask</code>.
       </p>
 
+      <h3 id="plugins">How a plugin works</h3>
+      <p>
+        The four boxes inside <code>dsh</code> in Figure 2 are each a
+        <strong>plugin</strong>. The <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/architecture.md">architecture document</a>
+        says every part of the product is one. A plugin is a package of code with a setup function
+        called <code>apply</code>. When <code>dsh</code> loads the plugin, it calls
+        <code>apply</code> once and passes in an object, <code>ctx</code>, that connects the plugin to
+        the others. Through <code>ctx</code>, a plugin can do three things:
+      </p>
+      <ul>
+        <li><strong>Provide something others use.</strong> The <code>tools</code> plugin provides the
+          tool list, which other plugins reach as <code>ctx.tools</code>.</li>
+        <li><strong>Add to what another plugin provides.</strong> The <code>tool-fs</code> plugin
+          adds <code>read</code>, <code>write</code>, and <code>edit</code> by calling
+          <code>ctx.tools.register</code>.</li>
+        <li><strong>Respond to an event.</strong> As <code>dsh</code> works, it announces events such
+          as "a step is about to start" or "a tool has returned". With <code>ctx.on</code>, a plugin
+          registers a function to run each time one happens.</li>
+      </ul>
+      <p>
+        Events are how something can happen without the model asking for it. A tool runs because the
+        model called it. A function registered for an event runs because <code>dsh</code> reached
+        that point. The <code>agent-instructions</code> plugin works this way. It loads
+        <code>AGENTS.md</code> files, which hold instructions for agents, using two events:
+      </p>
+      <code class="code-block"><span class="cm">// simplified from agent-instructions</span>
+<span class="key">export function</span> apply(ctx, config) {
+
+  <span class="cm">// before each step</span>
+  ctx.on(<span class="str">'agent/pre-step'</span>, (step, next) =&gt; {
+    <span class="cm">// read AGENTS.md files not sent yet</span>
+    <span class="cm">// add them to this step as a message</span>
+  })
+
+  <span class="cm">// after each tool call</span>
+  ctx.on(<span class="str">'tools/result'</span>, (call, result) =&gt; {
+    <span class="cm">// after a read, write, or edit, check</span>
+    <span class="cm">// that file's folder for AGENTS.md</span>
+  })
+}</code>
+      <p>In order, this is what happens:</p>
+      <ol>
+        <li><strong>The plugin loads.</strong> <code>apply</code> registers the two functions. No
+          instruction file has been read yet.</li>
+        <li><strong>You ask a question.</strong> Before the first step, the agent loop announces
+          <code>agent/pre-step</code> and waits. The first function reads the
+          <code>AGENTS.md</code> files from disk and hands back a message with their contents. The
+          loop writes that message to the session log, so it is part of the first request.</li>
+        <li><strong>The model calls <code>read</code>.</strong> When the tool returns,
+          <code>tools/result</code> is announced. The second function checks the folder of the file
+          that was read. If there is an <code>AGENTS.md</code> the model hasn't seen, it is queued for
+          the next step.</li>
+      </ol>
+      <p>
+        The loop doesn't know which plugins are listening, so one can be removed without touching the
+        rest. In a test run with <code>agent-instructions</code> turned off, no
+        <code>AGENTS.md</code> was sent and nothing else in the requests changed. Other plugins
+        that come up in this article connect in the same ways:
+      </p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <tr><th>Plugin</th><th>What it does</th><th>How it connects</th></tr>
+          <tr><td><code>tool-fs</code></td><td>Adds <code>read</code>, <code>write</code>, and <code>edit</code></td><td>Adds to the tool list</td></tr>
+          <tr><td><code>llm-pi-ai</code></td><td>Sends requests to hosts such as Fireworks</td><td>Adds to the model adapters</td></tr>
+          <tr><td><code>session-log-deepseek</code></td><td>Copies the session log into requests to DeepSeek</td><td>Adds a field to those requests</td></tr>
+          <tr><td><code>session-title</code></td><td>Asks the model for a session title</td><td>Event: your message was logged</td></tr>
+          <tr><td><code>compaction-basic</code></td><td>Summarizes old history when it gets too long</td><td>Event: a step is about to start</td></tr>
+        </table>
+      </div>
+
+      <h3>Profiles and presets</h3>
+      <p>
+        The framework that loads plugins and passes events between them is called
+        <a href="https://github.com/cordiverse/cordis">Cordis</a>. It needs to be told which plugins
+        to load and with what settings. That is a list, written in YAML.
+      </p>
+      <p>
+        A <strong>profile</strong> is a named version of the list, one for each way of running
+        <code>dsh</code>: <code>web</code> for the browser app, <code>headless</code> for the
+        one-shot command, <code>sdk</code> and <code>acp</code> for other programs to drive it. The
+        <code>web</code> and <code>headless</code> lists start from the same 99 entries. Then
+        <code>web</code> adds 103 for the browser app, and <code>headless</code> adds 2. The
+        <code>--dump-config</code> flag prints a profile's list without starting anything. Here are
+        4 of the 202 entries in <code>web</code>, with comments added:
+      </p>
+      <code class="code-block">$ dsh --profile web --dump-config
+
+<span class="cm"># the session log</span>
+- <span class="key">id</span>: session
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session'</span>
+
+<span class="cm"># copies that log into requests to DeepSeek</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session-log-deepseek'</span>
+
+<span class="cm"># which model to start with</span>
+- <span class="key">id</span>: agent-default-model
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-agent-default-model'</span>
+  <span class="key">config</span>:
+    <span class="key">provider</span>: <span class="str">deepseek-official</span>
+    <span class="key">model</span>: <span class="str">deepseek-flash</span>
+
+<span class="cm"># calls DeepSeek's API with your key</span>
+- <span class="key">id</span>: llm-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-llm-deepseek-api-key'</span></code>
+      <p>
+        Each entry is one plugin. <code>name</code> is the package to load, <code>config</code> holds
+        the settings passed to its <code>apply</code>, and <code>id</code> is the label you use to
+        change the entry. Entries can load in any order, because each plugin declares what it needs and
+        Cordis waits until that is available. You don't
+        edit this list directly. Your changes go in a separate file, one per profile, and
+        <code>dsh</code> applies them on top. For example, this turns off the session log copy:
+      </p>
+      <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">config</span>:
+    <span class="key">enabled</span>: <span class="str">false</span>
+
+<span class="cm"># the entry that --dump-config prints afterwards</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session-log-deepseek'</span>
+  <span class="key">config</span>:
+    <span class="key">enabled</span>: <span class="str">false</span></code>
+      <p>
+        An edit replaces the entry's whole <code>config</code>, so include any settings you want to
+        keep. <a href="#hosts">Swapping the Model Host</a> uses the same file to add Fireworks,
+        Baseten, and Modal.
+      </p>
+      <p>
+        In the web profile, a <strong>preset</strong> picks what one agent can do. It is a second,
+        shorter list of plugins that load for that agent only. The default, <code>standard</code>,
+        has the full tool set. <code>minimal</code> leaves out the search, read, and edit tools and
+        gives the model a shell. It also leaves out <code>agent-instructions</code>, so
+        <code>AGENTS.md</code> isn't loaded. The same harness can behave quite differently from
+        session to session.
+      </p>
+
       <h3>Routes and adapters</h3>
       <p>
         A <strong>route</strong> is a provider name plus a model, such as
@@ -737,7 +809,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <h2 id="turn">One Question, Start to Finish</h2>
       <p>
         The test project had four small files: two JavaScript files and two <code>AGENTS.md</code>
-        files, which hold instructions for agents. The one at the root said to use tabs and run
+        files. The one at the root said to use tabs and run
         <code>npm test</code> before finishing. The one in <code>src/pricing/</code> said "Never
         round inside this folder." The question was "Where is the discount logic?" The fake model
         was scripted to search first, then open one file, then answer, which is how a real model
@@ -820,9 +892,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         work.
       </p>
       <p>
-        A tool call can also queue extra context for the next step. That is how
-        <code>src/pricing/AGENTS.md</code> arrived in the third request. It was recorded as a message
-        of its own, separate from the <code>read</code> result.
+        A plugin can also add a message of its own. That is how <code>src/pricing/AGENTS.md</code>
+        arrived in the third request. <code>agent-instructions</code> saw that <code>read</code> had
+        returned and queued the file for the next step, where it was recorded as a message separate
+        from the <code>read</code> result.
       </p>
 
       <h3>Every step resends the history</h3>
@@ -847,8 +920,9 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
 
       <h3>What loads before the model speaks</h3>
       <p>
-        One plugin, <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/context/agent-instructions/README.md"><code>agent-instructions</code></a>,
-        reads files without being asked. It finds the project root by walking up to the nearest
+        The <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/context/agent-instructions/README.md"><code>agent-instructions</code></a>
+        plugin reads files before the model has asked for any, because it runs when a step is about to
+        start (<a href="#plugins">How a plugin works</a>). It finds the project root by walking up to the nearest
         <code>.git</code>, then loads every <code>AGENTS.md</code> and <code>CLAUDE.md</code> from
         there down to your working directory, after any personal ones in <code>~/.dsh</code> and
         <code>~/.agents</code>. The project files and the personal files each get a 64&nbsp;KiB
@@ -1622,14 +1696,14 @@ function canvasPoint(canvas, e, w, h) {
   // from, to, label, cumulative log events, title, body, what has left
   const steps = [
     { a: 0, b: 1, t: '"Where is the discount logic?"', n: 5, kb: '', title: 'You send a message', body: 'The message goes to the dsh process on your machine. It opens a turn in the session log.', left: 'Nothing has left the machine.' },
-    { a: 1, b: 2, t: 'load AGENTS.md', n: 6, kb: '', title: 'dsh reads the instruction files', body: 'No model is involved. The agent-instructions plugin walks from the project root to the working directory and loads each AGENTS.md and CLAUDE.md.', left: 'Nothing has left the machine.' },
+    { a: 1, b: 2, t: 'load AGENTS.md', n: 6, kb: '', title: 'dsh reads the instruction files', body: 'No model is involved. A step is about to start, so the agent-instructions plugin runs. It walks from the project root to the working directory and loads each AGENTS.md and CLAUDE.md.', left: 'Nothing has left the machine.' },
     { a: 1, b: 3, t: 'request 1', n: 13, kb: '24.9 KB', title: 'First model request', body: 'System prompt, 23 tool definitions, your question, the root AGENTS.md, the working directory path, and the sandbox policy. Tool definitions are 20.5 KB of it.', left: 'Left so far: your question, AGENTS.md, the directory path.' },
     { a: 1, b: 3, t: 'title request', n: 15, kb: '0.8 KB', title: 'A side request for a session title', body: 'Sent to the same host and model. It carries a short instruction and your first message, with no tools and no project content.', left: 'Left so far: same as before.' },
     { a: 3, b: 1, t: 'call grep and glob', n: 16, kb: '', title: 'The model picks its first tools', body: 'It asks for grep "applyDiscount" and glob "src/**/*.js". This is the point where a file choice is made, and the model is the one making it.', left: 'Left so far: same as before.' },
     { a: 1, b: 2, t: 'run ripgrep', n: 22, kb: '', title: 'dsh runs the search locally', body: 'The bundled ripgrep finds 3 matching lines in 2 files. Both results are written to the log before anything is sent.', left: 'Left so far: same as before.' },
     { a: 1, b: 3, t: 'request 2', n: 23, kb: '25.6 KB', title: 'Second model request', body: 'The whole history again, plus the search results. grep returns the text of matching lines, so source code is now leaving the machine.', left: 'New: 3 matching lines of code and 2 file paths.' },
     { a: 3, b: 1, t: 'call read', n: 24, kb: '', title: 'The model asks for one file', body: 'It asks to read src/pricing/discount.js. It chose that file from the search result.', left: 'Left so far: same as before.' },
-    { a: 1, b: 2, t: 'read discount.js, AGENTS.md', n: 29, kb: '', title: 'dsh reads the file, then checks its folder', body: 'dsh reads discount.js, and its contents become the tool result. Because the file is in src/pricing/, dsh also checks that folder for instructions the model has not seen. It finds src/pricing/AGENTS.md. Both go in the next request.', left: 'Left so far: same as before.' },
+    { a: 1, b: 2, t: 'read discount.js, AGENTS.md', n: 29, kb: '', title: 'dsh reads the file, then checks its folder', body: 'dsh reads discount.js, and its contents become the tool result. Because a read in src/pricing/ returned, the agent-instructions plugin also checks that folder for instructions the model has not seen. It finds src/pricing/AGENTS.md. Both go in the next request.', left: 'Left so far: same as before.' },
     { a: 1, b: 3, t: 'request 3', n: 31, kb: '26.5 KB', title: 'Third model request', body: 'The history, plus discount.js with line numbers, plus src/pricing/AGENTS.md as a separate message. The model now has the rules for that folder along with the code.', left: 'New: all of discount.js and src/pricing/AGENTS.md.' },
     { a: 3, b: 0, t: 'answer', n: 34, kb: '', title: 'The answer comes back', body: 'The model replies with text and no tool calls, so dsh closes the turn. The log on disk now holds 34 events and can rebuild every request above.', left: 'checkout.js was never opened. Only its two matching lines left.' }
   ];

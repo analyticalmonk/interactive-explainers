@@ -161,6 +161,14 @@ identical and each step's messages were the previous step's messages plus new on
 - Dumps with an empty home: web 202 top-level entries (99 dsh-base, 103 dsh-web-app), headless 101
   (the same 99 ids, 2 dsh-headless). A patch replaces the whole `config`: patching
   agent-default-model with only `model` dropped `provider`. Default home is `~/.dsh`. [run]
+- Plugin = module exporting `apply(ctx, config)`; `ctx` gives services, registration and events;
+  `inject` lists what it waits for. docs/user/develop/basic/index.md, docs/cordis-primer.md
+- `agent-instructions` listens on `agent/pre-step` (awaited, can add messages) and `tools/result`
+  (then queues to the next-step inbox after `step/end`). packages/context/agent-instructions/src/index.ts
+- Turned off with a patch on the custom route: no AGENTS.md in any request, model, settings, tools and
+  all other messages identical. A small test plugin on the same two events was called before each of
+  the 3 steps and after each of the 3 tool calls, and its message entered the first request. [run]
+- The minimal preset's plugin list has no `agent-instructions`, and the root row is disabled. [run]
 - Agent presets in the web profile: standard (default), ptc, minimal, cordis.
   packages/bundle/web-app/presets/*.patch.yml. Minimal drops read/write/edit/grep/glob and uses a
   persistent shell.
