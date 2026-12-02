@@ -474,7 +474,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
   <aside class="sidebar">
     <div class="sidebar-inner">
       <nav id="toc">
-        <a href="#intro">Three Questions</a>
+        <a href="#questions">Three Questions</a>
         <a href="#pieces">The Pieces on Your Machine</a>
         <a href="#pieces-demo" class="sub">Process map</a>
         <a href="#turn">One Question, Start to Finish</a>
@@ -519,39 +519,49 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         Claude Code and Codex are harnesses. So is <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>,
         which DeepSeek publishes under the MIT license as a developer preview.
       </p>
+
+      <h2 id="questions">Three Questions</h2>
       <p>
-        Because the source is open, questions that usually get a vague answer can be checked. For
-        this article, <code>dsh</code> 0.2.2-rc.5 (the <code>latest</code> release on npm) ran in
-        a small test project against a fake model server on localhost, and every request it sent was
-        saved. The byte counts below come from those captures. Other claims come from the source
-        code or vendor docs, linked where they appear. Here are the short answers.
+        A harness sits between your code and a model, so using one raises three practical questions.
+        Which files does it open? Where do their contents go? How much of it runs on your machine?
+        This article answers them for <code>dsh</code>. The next two sections cover its parts and
+        follow one complete run, and the three after that take one question each. Here are the
+        questions with their short answers.
       </p>
 
       <div class="answers">
         <div class="answer">
-          <div class="q">How does it decide which files to read?</div>
+          <div class="q">1. How does dsh decide which files to read?</div>
           <p>It doesn't. The model asks, one tool call at a time. <code>dsh</code> keeps no index
             and no embeddings. It loads instruction files such as <code>AGENTS.md</code> by itself
             and leaves every other file to <code>grep</code>, <code>glob</code>, and <code>read</code>.</p>
-          <a class="go" href="#reading">How it decides what to read</a>
+          <a class="go" href="#reading">Full answer: How It Decides What to Read</a>
         </div>
         <div class="answer">
-          <div class="q">If the model is on Fireworks, Baseten, or Modal, how does data flow?</div>
+          <div class="q">2. If the model is on Fireworks, Baseten, or Modal, how does data flow?</div>
           <p>Straight from your machine to that host. DeepSeek is not in the path, with one
-            exception: web search, if you have a DeepSeek key. Requests also get smaller, because the DeepSeek route adds a
-            copy of your session log by default and the third-party route doesn't.</p>
-          <a class="go" href="#hosts">Swapping the model host</a>
+            exception: web search, if you have a DeepSeek key. Requests also get
+            smaller, because by default <code>dsh</code> adds a copy of your session log to requests
+            for DeepSeek's API and leaves it out for other providers.</p>
+          <a class="go" href="#hosts">Full answer: Swapping the Model Host</a>
         </div>
         <div class="answer">
-          <div class="q">What runs locally, and what needs a cloud client?</div>
+          <div class="q">3. What runs locally, and what needs a cloud client?</div>
           <p>The loop, file access, shell, and session history all run on your machine. The only
             required remote part is a model endpoint, and that can be your own server. Codex and
             Claude Code are built the same way, then add hosted runs that <code>dsh</code>
             doesn't ship.</p>
-          <a class="go" href="#placement">Local, host, or cloud</a>
+          <a class="go" href="#placement">Full answer: Local, Host, or Cloud</a>
         </div>
       </div>
 
+      <p>
+        Because the source is open, these answers can be checked. For this article,
+        <code>dsh</code> 0.2.2-rc.5 (the <code>latest</code> release on npm) ran in a small test
+        project against a fake model server on localhost, and every request it sent was saved. The
+        byte counts below come from those captures. Other claims come from the source code or vendor
+        docs, linked where they appear.
+      </p>
       <p>
         Three colors mark location in every figure:
         <span class="place local">your machine</span>,
