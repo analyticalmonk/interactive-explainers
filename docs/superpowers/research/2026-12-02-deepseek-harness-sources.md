@@ -14,7 +14,8 @@ Date: 2026-12-02
   (0.2.3-alpha.3, 2026-11-28). Claims used in the article were checked against tag
   `dsh-v0.2.2-rc.5` (2026-11-18), which is npm `latest`. MIT, "developer preview", "has not
   undergone a security audit" (SAFETY.md).
-- pi-ai pinned by dsh: `@earendil-works/pi-ai` 1.3.0 (pnpm-lock.yaml).
+- pi-ai: `^1.3.0` in package.json, 1.3.0 in the repo lockfile; the npm install used for the captures
+  resolved 1.7.0. Both versions use the same protocol for the Fireworks and Baseten DeepSeek models.
 - Codex repo: https://github.com/openai/codex, `badc482` (2026-12-02).
 - Claude Code: closed source, docs only (code.claude.com/docs).
 
@@ -85,6 +86,11 @@ Field sizes, third-party routes (no `dsh_*` fields on any request):
   `baseURL` receives the same values as the official endpoint."
   docs/deepseek-llm-api-wire-extensions.md [src]
 
+- `strace -f -e trace=connect` over a whole turn on the custom route, telemetry NOT disabled and no
+  DeepSeek credential: the only network connections were to the mock model server. [run]
+- With `DSH_TELEMETRY_MODE` at default, feedback "release[s] the canonical prefix through that
+  feedback": packages/session/session-telemetry-otel/README.md [src]
+
 ## First request, what is in it [run]
 
 - `system`: persona line, "You are a coding agent powered by the deepseek-flash model", tool
@@ -101,7 +107,8 @@ Field sizes, third-party routes (no `dsh_*` fields on any request):
 
 ## Session log [run]
 
-38 events (seq 0-37) for the turn; local file `$DSH_HOME/sessions/<cwd-slug>/session-<uuid>/session.v4.jsonl.zstd`.
+34 events (seq 0-33) for the turn on a third-party route, 38 on the official route (four extra
+`delivery-accepted` events); local file `$DSH_HOME/sessions/<cwd-slug>/session-<uuid>/session.v4.jsonl.zstd`.
 Order: permission/preset, sandbox/mode, approval/policy, agent/inbox/spliced, turn/start, ...,
 step/start, system/message, user/message x3, request/header, request/context, session/title,
 session/title-llm-request, assistant/message, tool/call x2, tool/result x2, step/end, step/start,
@@ -122,7 +129,7 @@ assistant/message, step/end, turn/end. On the official route
   docs/deepseek-llm-api-wire-extensions.md
 - Incremental: uploads the suffix after the last accepted watermark, max 8 MiB per request.
 - Not model input: outside messages, system and tools; no model-input tokens.
-- UI switch: Settings > General > Data management > "Upload session log when using the official
+- UI switch: Settings > General > (Data management at HEAD) > "Upload session log when using the official
   model API", description "Help improve DeepSeek models and products."
   packages/client/ui-settings-session-log/src/client/locales.ts
 - "The provider-neutral LLM interface and `llm-pi-ai` do not implement these additions."
@@ -146,7 +153,8 @@ assistant/message, step/end, turn/end. On the official route
   the second "mounted dormant: zero routes" until configured.
 - Subagents run in process and inherit the parent's model unless told otherwise.
 - Compaction: trigger `floor(min(W x 0.8, W - O - 65,536))`; keeps newest 16% verbatim; summary
-  request goes to the model that produced the latest assistant message.
+  request goes to the latest routed model (rc.5; HEAD narrows this to the model that produced the
+  latest assistant message).
   packages/compaction/compaction-basic/README.md
 - Telemetry: OTel export only after explicit feedback (`FEEDBACK_ONLY`), collector
   dsh-otel-collector.deepseeksvc.com; `DSH_TELEMETRY_DISABLED` opts out. Desktop adds product
@@ -194,7 +202,7 @@ assistant/message, step/end, turn/end. On the official route
 
 ## Third-party hosts
 
-- Built-in pi-ai routes include `fireworks` (FIREWORKS_API_KEY,
+- 42 built-in pi-ai routes, including `fireworks` (FIREWORKS_API_KEY,
   https://api.fireworks.ai/inference) and `baseten` (BASETEN_API_KEY,
   https://inference.baseten.co/v1). No `modal` route.
   packages/llm/llm-pi-ai/src/provider-data.generated.ts [src]
