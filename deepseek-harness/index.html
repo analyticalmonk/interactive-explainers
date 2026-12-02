@@ -736,10 +736,12 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
     <section>
       <h2 id="turn">One Question, Start to Finish</h2>
       <p>
-        The test project had four small files: an <code>AGENTS.md</code> at the root, another inside
-        <code>src/pricing/</code>, and two JavaScript files. The question was "Where is the discount
-        logic?" The fake model was scripted to search first, then open one file, then answer, which
-        is how a real model usually handles a question like this.
+        The test project had four small files: two JavaScript files and two <code>AGENTS.md</code>
+        files, which hold instructions for agents. The one at the root said to use tabs and run
+        <code>npm test</code> before finishing. The one in <code>src/pricing/</code> said "Never
+        round inside this folder." The question was "Where is the discount logic?" The fake model
+        was scripted to search first, then open one file, then answer, which is how a real model
+        usually handles a question like this.
       </p>
 
       <div class="figure" id="turn-demo">
@@ -771,8 +773,14 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         Source code first left in the second request, and it got there through <code>grep</code>.
         A search result includes the matching lines, so three lines of code were sent before any
         file was opened. The full file went out in the third request, together with
-        <code>src/pricing/AGENTS.md</code>, which <code>dsh</code> added on its own because the model
-        had just read something in that folder.
+        <code>src/pricing/AGENTS.md</code>.
+      </p>
+      <p>
+        The model never asked for that second file. <code>dsh</code> added it because the model had
+        just read something in its folder, with a note that the instructions apply to work under
+        <code>src/pricing</code> and take precedence over broader ones. It made no difference to this
+        question, but if you next asked for a change to the discount, the model would already know
+        not to round.
       </p>
       <p>
         A fourth request ran on the side: a short one asking the same model for a session title. It
@@ -827,9 +835,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         <code>.git</code>, then loads every <code>AGENTS.md</code> and <code>CLAUDE.md</code> from
         there down to your working directory, after any personal ones in <code>~/.dsh</code> and
         <code>~/.agents</code>. The project files and the personal files each get a 64&nbsp;KiB
-        budget, and when a group is over budget the broadest files are dropped first. Deeper
-        instruction files load only after the model reads or edits something near them, as Figure 3
-        will show.
+        budget, and when a group is over budget the broadest files are dropped first. Instruction
+        files in deeper folders load only after the model uses <code>read</code>,
+        <code>write</code>, or <code>edit</code> on something in or below that folder, as in Figure 3.
+        A <code>grep</code> match there doesn't count, and neither does a <code>bash</code> command.
       </p>
       <p>
         Two things look like file loading and are not. Typing <code>@src/app.ts</code> in the web UI
@@ -1603,8 +1612,8 @@ function canvasPoint(canvas, e, w, h) {
     { a: 1, b: 2, t: 'run ripgrep', n: 22, kb: '', title: 'dsh runs the search locally', body: 'The bundled ripgrep finds 3 matching lines in 2 files. Both results are written to the log before anything is sent.', left: 'Left so far: same as before.' },
     { a: 1, b: 3, t: 'request 2', n: 23, kb: '25.6 KB', title: 'Second model request', body: 'The whole history again, plus the search results. grep returns the text of matching lines, so source code is now leaving the machine.', left: 'New: 3 matching lines of code and 2 file paths.' },
     { a: 3, b: 1, t: 'call read', n: 24, kb: '', title: 'The model asks for one file', body: 'It asks to read src/pricing/discount.js. It chose that file from the search result.', left: 'Left so far: same as before.' },
-    { a: 1, b: 2, t: 'read discount.js', n: 29, kb: '', title: 'dsh reads the file and notices its folder', body: 'A successful read in src/pricing/ makes dsh look there for instruction files. It finds src/pricing/AGENTS.md and queues it for the next request.', left: 'Left so far: same as before.' },
-    { a: 1, b: 3, t: 'request 3', n: 31, kb: '26.5 KB', title: 'Third model request', body: 'The history, plus the file with line numbers, plus the nested AGENTS.md as an extra message.', left: 'New: all of discount.js and src/pricing/AGENTS.md.' },
+    { a: 1, b: 2, t: 'read discount.js, AGENTS.md', n: 29, kb: '', title: 'dsh reads the file, then checks its folder', body: 'dsh reads discount.js, and its contents become the tool result. Because the file is in src/pricing/, dsh also checks that folder for instructions the model has not seen. It finds src/pricing/AGENTS.md. Both go in the next request.', left: 'Left so far: same as before.' },
+    { a: 1, b: 3, t: 'request 3', n: 31, kb: '26.5 KB', title: 'Third model request', body: 'The history, plus discount.js with line numbers, plus src/pricing/AGENTS.md as a separate message. The model now has the rules for that folder along with the code.', left: 'New: all of discount.js and src/pricing/AGENTS.md.' },
     { a: 3, b: 0, t: 'answer', n: 34, kb: '', title: 'The answer comes back', body: 'The model replies with text and no tool calls, so dsh closes the turn. The log on disk now holds 34 events and can rebuild every request above.', left: 'checkout.js was never opened. Only its two matching lines left.' }
   ];
   const ev = [];

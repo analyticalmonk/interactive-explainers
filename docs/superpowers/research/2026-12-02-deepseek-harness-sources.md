@@ -100,6 +100,10 @@ Field sizes, third-party routes (no `dsh_*` fields on any request):
 - No file listing, repo map, git status or file content in any request before a tool asked for it.
 - After `read` touched `src/pricing/discount.js`, the next request also carried
   `src/pricing/AGENTS.md` as an extra user message.
+  Its wrapper says the instructions "apply to work under `src/pricing`" and "more specific
+  instructions take precedence". The grep match on that file in the step before did not load it, on
+  any of the four routes. Triggers are successful `read`, `write`, `edit` only
+  (`FILE_TOUCH_TOOL_NAMES`, packages/context/agent-instructions/src/index.ts). [run] [src]
 - Tools in the headless profile (24 with a DeepSeek key): apply_patch, bash, create_goal, edit,
   get_goal, glob, grep, job_kill, job_list, job_output, list_agents, read, read_image,
   send_message, skill, subagent, subagent_fork, todo_write, update_goal, wait_agent, web_fetch,
