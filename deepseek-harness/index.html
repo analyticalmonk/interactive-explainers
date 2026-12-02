@@ -600,14 +600,13 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
 
       <div class="figure" id="pieces-demo">
         <div class="figure-label">Figure 2 - Inside dsh</div>
+        <div class="figure-controls top" id="pieces-controls"></div>
         <div class="figure-canvas-wrap">
-          <canvas id="canvas-pieces" width="720" height="440" role="img" aria-label="Diagram of the six parts inside dsh. Tools send definitions to prompt assembly and results to the session log. Prompt assembly and the session log both feed the agent loop, which sends a request through the model adapter to the model host. Tool calls in the reply go through permissions to the tools."></canvas>
+          <canvas id="canvas-pieces" width="720" height="360" role="img" aria-label="Diagram of one step inside dsh. Prompt assembly and the session log feed the agent loop. The loop exchanges a request and reply with the model host, passes tool calls to tools, and tool results go to the session log."></canvas>
         </div>
-        <div class="figure-controls" id="pieces-controls"></div>
         <div class="figure-detail" id="pieces-detail" aria-live="polite"></div>
         <div class="figure-caption">
-          Arrows show what each part hands to another. Pick a part, or follow one tool result into the
-          next request.
+          The numbers are the order of events in one step. Pick one to see its part of the diagram.
         </div>
       </div>
 
@@ -1411,184 +1410,111 @@ function canvasPoint(canvas, e, w, h) {
 (function() {
   const init = initCanvas('canvas-pieces');
   if (!init) return;
-  const { canvas, ctx, w, h } = init;
+  const { ctx, w, h } = init;
 
-  const parts = [
-    { id: 'loop', name: 'Agent loop', x: 270, y: 146, w: 130, h: 70,
-      text: 'Runs steps until nothing is owed. For each step it takes the system prompt and tool list from prompt assembly and the messages from the session log, sends the request, and passes on any tool calls in the reply.',
-      sub: 'Package core/agent-loop. It is a plugin like the rest.' },
-    { id: 'prompt', name: 'Prompt assembly', x: 44, y: 62, w: 146, h: 56,
-      text: 'Builds the system prompt and the tool list for each step. Other plugins register sections of the prompt, and each tool adds its definition and a line of guidance. It never handles tool results.',
-      sub: 'Package core/system-prompt. In the recorded turn its output was the same in all three steps.' },
-    { id: 'log', name: 'Session log', x: 44, y: 244, w: 146, h: 56,
-      text: 'An append-only record of every message, tool call, and result. The messages in each request are computed from it. Instruction files such as AGENTS.md are added here too, as messages.',
-      sub: 'Package core/session. Saved as compressed JSONL under ~/.dsh/sessions.' },
-    { id: 'adapter', name: 'Model adapter', x: 458, y: 146, w: 112, h: 70,
-      text: 'Turns a step into one HTTP request for the selected route and streams the reply back. This is the part that carries your conversation off the machine.',
-      sub: 'Packages llm/llm-deepseek and llm/llm-pi-ai. Swap it by picking another provider in Settings, Models.' },
-    { id: 'perm', name: 'Permissions', x: 270, y: 262, w: 130, h: 40,
-      text: 'Checks each call before it runs. Sandbox mode limits which file changes are possible, and approval policy decides whether the model may ask you for more. A denied call still returns a result the model can see.',
-      sub: 'Packages sandbox/* and interaction/*. Shell commands are wrapped with bwrap, Landlock, Seatbelt, or a Windows ACL runner.' },
-    { id: 'tools', name: 'Tools', x: 270, y: 344, w: 130, h: 56,
-      text: 'The actions the model may call: read, grep, glob, edit, bash, web_search, and others. A tool\'s definition goes to prompt assembly and its results go to the session log. Oversized results are cut down before they are logged.',
-      sub: 'Package core/tools. web_search and web_fetch reach the network, and so can shell commands and MCP servers.' }
+  const stages = [
+    { btn: 'Overview', title: 'How one step works',
+      text: 'A step starts at 1. If the reply is a tool call, it continues through 3 and 4, and the next step begins. A turn ends when a reply has no tool call.' },
+    { btn: '1. Build the request', title: 'Two parts make up every request',
+      text: 'The loop takes the system prompt and tool list from prompt assembly, and the messages so far from the session log.' },
+    { btn: '2. Ask the model', title: 'The request goes to the model host',
+      text: 'The model adapter sends it as one HTTP call. The reply is an answer or a tool call, and the loop saves it to the session log.' },
+    { btn: '3. Run the tool', title: 'The call is checked, then run',
+      text: 'Permissions decide whether the call may run. A denied call still returns a result the model can see.' },
+    { btn: '4. Record the result', title: 'The result becomes part of the messages',
+      text: 'It goes to the session log and never passes through prompt assembly. Back at 1, the loop reads it as the newest message, while the system prompt and tool list usually stay the same.' }
   ];
-  const P = {};
-  parts.forEach(p => { P[p.id] = p; });
-  const files = { x: 458, y: 344, w: 112, h: 56 };
-  const host = { x: 614, y: 132, w: 94, h: 98 };
-
-  // what each part hands to another: path points, label, label position, color
-  const E = {
-    defs:    { pts: [[270, 386], [24, 386], [24, 90], [44, 90]], from: 'tools', to: 'prompt', t: 'definitions', lx: 150, ly: 402, c: 'local' },
-    prompt:  { pts: [[190, 90], [335, 90], [335, 146]], from: 'prompt', to: 'loop', t: 'system prompt + tool list', lx: 264, ly: 82, c: 'local' },
-    hist:    { pts: [[117, 244], [117, 172], [270, 172]], from: 'log', to: 'loop', t: 'messages so far', lx: 190, ly: 164, c: 'local' },
-    append:  { pts: [[270, 200], [226, 200], [226, 272], [190, 272]], from: 'loop', to: 'log', t: 'new messages', lx: 233, ly: 238, al: 'left', c: 'local' },
-    req:     { pts: [[400, 168], [458, 168]], from: 'loop', to: 'adapter', t: 'request', lx: 429, ly: 161, c: 'local' },
-    send:    { pts: [[570, 168], [614, 168]], from: 'adapter', to: 'host', c: 'host' },
-    recv:    { pts: [[614, 196], [570, 196]], from: 'host', to: 'adapter', c: 'host' },
-    reply:   { pts: [[458, 196], [400, 196]], from: 'adapter', to: 'loop', t: 'reply', lx: 429, ly: 211, c: 'local' },
-    call:    { pts: [[335, 216], [335, 262]], from: 'loop', to: 'perm', t: 'tool calls', lx: 343, ly: 252, al: 'left', c: 'local' },
-    allowed: { pts: [[335, 302], [335, 344]], from: 'perm', to: 'tools', t: 'if allowed', lx: 343, ly: 327, al: 'left', c: 'local' },
-    run:     { pts: [[400, 362], [458, 362]], from: 'tools', to: 'files', t: 'run', lx: 429, ly: 355, c: 'local' },
-    out:     { pts: [[458, 384], [400, 384]], from: 'files', to: 'tools', t: 'output', lx: 429, ly: 400, c: 'local' },
-    result:  { pts: [[270, 362], [117, 362], [117, 300]], from: 'tools', to: 'log', t: 'results', lx: 194, ly: 355, c: 'local' }
+  const boxes = {
+    prompt: { x: 34, y: 64, w: 176, h: 84, t: 'Prompt assembly', s: ['instructions and', 'tool definitions'] },
+    log:    { x: 34, y: 232, w: 176, h: 84, t: 'Session log', s: ['every message, call,', 'and result'] },
+    loop:   { x: 336, y: 64, w: 160, h: 84, t: 'Agent loop', s: ['runs the steps'] },
+    tools:  { x: 336, y: 232, w: 160, h: 84, t: 'Tools', s: ['behind a permission', 'check'] }
   };
-  const walk = [
-    { on: ['defs', 'prompt', 'hist'], title: 'The loop builds a request', text: 'The system prompt and tool list come from prompt assembly, which already holds each tool\'s definition. The messages so far come from the session log.' },
-    { on: ['req', 'send'], title: 'The adapter sends it', text: 'The request goes to the model host as one HTTP call.' },
-    { on: ['recv', 'reply', 'append'], title: 'The model replies with a tool call', text: 'Say it asks for grep. The loop writes the reply to the session log before acting on it.' },
-    { on: ['call', 'allowed', 'run', 'out'], title: 'The call is checked and run', text: 'Permissions decide whether the call may run. The tool then runs on your machine and collects the output.' },
-    { on: ['result'], title: 'The result goes to the session log', text: 'Prompt assembly is not involved. The result is recorded as an event, after being cut down if it is too large.' },
-    { on: ['hist', 'prompt'], title: 'The next request includes it', text: 'The loop starts another step. The messages now end with the call and its result, and the system prompt and tool list are the same as before.' }
+  const host = { x: 612, y: 58, w: 96, h: 96 };
+  const links = [
+    { n: 1, a: 'prompt', b: 'loop', p: [210, 106, 336, 106], t: 'prompt + tool list', lx: 273, ly: 88, c: 'local' },
+    { n: 1, a: 'log', b: 'loop', p: [192, 232, 350, 148], t: 'messages', lx: 298, ly: 206, al: 'left', c: 'local' },
+    { n: 2, a: 'loop', b: 'host', p: [496, 106, 612, 106], t: 'request, reply', lx: 563, ly: 88, c: 'host', both: true },
+    { n: 3, a: 'loop', b: 'tools', p: [416, 148, 416, 232], t: 'tool call', lx: 434, ly: 194, al: 'left', c: 'local' },
+    { n: 4, a: 'tools', b: 'log', p: [336, 274, 210, 274], t: 'result', lx: 273, ly: 256, c: 'local' }
   ];
 
-  let sel = null, step = -1, t0 = performance.now();
+  let mode = 0, t0 = performance.now();
   const controls = document.getElementById('pieces-controls');
   const detail = document.getElementById('pieces-detail');
-  const follow = document.createElement('button');
-  follow.className = 'ctrl-btn primary';
-  follow.style.minWidth = '9.5rem';
-  follow.addEventListener('click', () => {
-    sel = null;
-    step = (step + 1) % walk.length;
-    sync();
-  });
-  controls.appendChild(follow);
-  const sep = document.createElement('span');
-  sep.className = 'ctrl-separator';
-  controls.appendChild(sep);
-  const btns = parts.map(p => {
+  const btns = stages.map((s, i) => {
     const b = document.createElement('button');
     b.className = 'ctrl-btn';
-    b.textContent = p.name;
-    b.addEventListener('click', () => pick(p.id));
+    b.textContent = s.btn;
+    b.addEventListener('click', () => select(i));
     controls.appendChild(b);
     return b;
   });
-  function pick(id) { sel = sel === id ? null : id; step = -1; sync(); }
-  function sync() {
+  function select(i) {
+    mode = i;
     t0 = performance.now();
-    btns.forEach((b, i) => b.classList.toggle('active', parts[i].id === sel));
-    follow.textContent = step < 0 ? 'Follow a tool result' : step === walk.length - 1 ? 'Start again' : 'Next';
-    if (step >= 0) {
-      detail.innerHTML = '<span class="t">' + (step + 1) + ' of ' + walk.length + '. ' + walk[step].title + '</span>' + walk[step].text;
-    } else if (sel) {
-      detail.innerHTML = '<span class="t">' + P[sel].name + '</span>' + P[sel].text + '<span class="s">' + P[sel].sub + '</span>';
-    } else {
-      detail.innerHTML = '<span class="t">Six parts and what they hand each other</span>Two of them build every request: prompt assembly supplies the instructions and tool list, and the session log supplies the messages.';
-    }
-  }
-  function hit(e) {
-    const q = canvasPoint(canvas, e, w, h);
-    return parts.find(p => q.x >= p.x && q.x <= p.x + p.w && q.y >= p.y && q.y <= p.y + p.h);
-  }
-  canvas.addEventListener('click', e => { const p = hit(e); if (p) pick(p.id); });
-  canvas.addEventListener('mousemove', e => { canvas.style.cursor = hit(e) ? 'pointer' : 'default'; });
-
-  const active = k => step >= 0 ? walk[step].on.includes(k) : sel ? (E[k].from === sel || E[k].to === sel) : null;
-
-  function path(pts, color, lw) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length - 1; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-    if (pts.length > 2) ctx.lineTo(pts[pts.length - 2][0], pts[pts.length - 2][1]);
-    ctx.stroke();
-    const a = pts[pts.length - 2], b = pts[pts.length - 1];
-    arrow(ctx, a[0], a[1], b[0], b[1], color, lw);
-  }
-  function along(pts, k) {
-    const len = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-    let d = k * len.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < len.length; i++) {
-      if (d <= len[i] || i === len.length - 1) {
-        const f = len[i] ? Math.min(1, d / len[i]) : 0;
-        return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
-      }
-      d -= len[i];
-    }
+    btns.forEach((b, k) => b.classList.toggle('active', k === i));
+    detail.innerHTML = '<span class="t">' + stages[i].title + '</span>' + stages[i].text;
   }
 
   function draw() {
-    const el = REDUCED ? 0.7 : (performance.now() - t0) / 1400;
+    const el = (performance.now() - t0) / 1600;
     ctx.clearRect(0, 0, w, h);
-    box(ctx, 10, 20, 586, 400, 12, LOC.local.bg, LOC.local.bd, 1.5);
+    box(ctx, 10, 18, 504, 324, 12, LOC.local.bg, LOC.local.bd, 1.5);
     label(ctx, 'YOUR MACHINE', 24, 42, '600 11px ' + SANS, LOC.local.dk);
 
-    const keys = Object.keys(E);
-    const order = keys.filter(k => !active(k)).concat(keys.filter(k => active(k)));
-    order.forEach(k => {
-      const e = E[k], a = active(k);
-      ctx.globalAlpha = a === false ? 0.2 : 1;
-      path(e.pts, LOC[e.c].c, a ? 2.6 : 1.5);
-      if (e.t) label(ctx, e.t, e.lx, e.ly, (a ? '600 ' : '') + '11.5px ' + SANS, a ? INK : INK2, e.al || 'center');
-      ctx.globalAlpha = 1;
-    });
-
     const lit = new Set();
-    if (step >= 0 || sel) keys.filter(active).forEach(k => { lit.add(E[k].from); lit.add(E[k].to); });
-    const faded = id => (step >= 0 || sel) && !lit.has(id) && sel !== id;
+    links.forEach(l => { if (mode === 0 || l.n === mode) { lit.add(l.a); lit.add(l.b); } });
 
-    parts.forEach(p => {
-      const on = p.id === sel;
-      ctx.globalAlpha = faded(p.id) ? 0.4 : 1;
-      box(ctx, p.x, p.y, p.w, p.h, 8, on ? LOC.local.c : '#fff', LOC.local.c, 1.6);
-      label(ctx, p.name, p.x + p.w / 2, p.y + p.h / 2 + 4.5, '600 12.5px ' + SANS, on ? '#fff' : INK, 'center');
+    links.forEach(l => {
+      const on = mode === 0 || l.n === mode;
+      ctx.globalAlpha = on ? 1 : 0.2;
+      const [x1, y1, x2, y2] = l.p, col = LOC[l.c].c, lw = mode === l.n ? 2.6 : 1.8;
+      arrow(ctx, x1, y1, x2, y2, col, lw);
+      if (l.both) arrow(ctx, x2, y2, x1, y1, col, lw);
+      label(ctx, l.t, l.lx, l.ly, (mode === l.n ? '600 ' : '') + '12px ' + SANS, INK, l.al || 'center');
       ctx.globalAlpha = 1;
     });
-    ctx.globalAlpha = faded('files') ? 0.4 : 1;
-    box(ctx, files.x, files.y, files.w, files.h, 8, '#F4FAF8', LOC.local.bd, 1.3);
-    label(ctx, 'Files and shell', files.x + files.w / 2, files.y + 32, '12px ' + SANS, INK2, 'center');
-    ctx.globalAlpha = faded('host') ? 0.4 : 1;
-    box(ctx, host.x, host.y, host.w, host.h, 10, LOC.host.bg, LOC.host.bd, 1.5);
-    label(ctx, 'MODEL', host.x + host.w / 2, host.y + 46, '600 11px ' + SANS, LOC.host.dk, 'center');
-    label(ctx, 'HOST', host.x + host.w / 2, host.y + 61, '600 11px ' + SANS, LOC.host.dk, 'center');
+
+    Object.keys(boxes).forEach(k => {
+      const b = boxes[k];
+      ctx.globalAlpha = lit.has(k) ? 1 : 0.35;
+      box(ctx, b.x, b.y, b.w, b.h, 9, '#fff', LOC.local.c, 1.7);
+      const top = b.y + b.h / 2 - b.s.length * 8 + 4;
+      label(ctx, b.t, b.x + b.w / 2, top, '600 13.5px ' + SANS, INK, 'center');
+      b.s.forEach((s, i) => label(ctx, s, b.x + b.w / 2, top + 19 + i * 16, '12px ' + SANS, INK2, 'center'));
+      ctx.globalAlpha = 1;
+    });
+    ctx.globalAlpha = lit.has('host') ? 1 : 0.35;
+    box(ctx, host.x, host.y, host.w, host.h, 10, LOC.host.bg, LOC.host.bd, 1.6);
+    label(ctx, 'MODEL', host.x + host.w / 2, host.y + 45, '600 11.5px ' + SANS, LOC.host.dk, 'center');
+    label(ctx, 'HOST', host.x + host.w / 2, host.y + 61, '600 11.5px ' + SANS, LOC.host.dk, 'center');
     ctx.globalAlpha = 1;
 
-    // moving dots on the active links; a walk step plays its links one after another
-    const act = step >= 0 ? walk[step].on : sel ? keys.filter(active) : [];
-    const together = step < 0 || step === 0 || step === walk.length - 1;
-    act.forEach((k, i) => {
-      let f;
-      if (REDUCED) f = 0.6;
-      else if (together) f = el % 1;
-      else {
-        const u = (el * 1.2) % act.length;
-        if (Math.floor(u) !== i) return;
-        f = u - i;
+    links.forEach(l => {
+      const on = mode === 0 || l.n === mode;
+      const [x1, y1, x2, y2] = l.p;
+      if (mode === l.n && !REDUCED) {
+        let k = el % 1;
+        if (l.both) k = k < 0.5 ? k * 2 : 2 - k * 2;
+        const x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = LOC[l.c].c;
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
       }
-      const q = along(E[k].pts, f);
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      ctx.globalAlpha = on ? 1 : 0.25;
       ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(q[0], q[1], 6.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = LOC[E[k].c].c;
-      ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1E2338';
+      ctx.beginPath(); ctx.arc(mx, my, 10.5, 0, Math.PI * 2); ctx.fill();
+      label(ctx, String(l.n), mx, my + 4.2, '700 12px ' + SANS, '#fff', 'center');
+      ctx.globalAlpha = 1;
     });
     requestAnimationFrame(draw);
   }
-  sync();
+  select(0);
   draw();
 })();
 
