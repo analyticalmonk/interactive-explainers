@@ -241,6 +241,28 @@ body {
     <li class="article-entry">
       <div class="article-content">
         <h2 class="article-title">
+          <a href="post-training/">Post-Training, Untangled: SFT, DPO, RL, and Where Fine-Tuning Fits</a>
+        </h2>
+        <p class="article-excerpt">
+          Is post-training just fine-tuning with a new name? Half right. Explore
+          what SFT, DPO, and RL each learn from, how real models stack them, and
+          why companies outside the labs now post-train their own models.
+        </p>
+        <div class="article-meta">
+          <span class="article-tag">Interactive</span>
+          <span>October 2026</span>
+          <span>17 min read</span>
+          <span>5 figures</span>
+        </div>
+      </div>
+      <div class="article-thumbnail">
+        <canvas id="thumb-post-training" width="480" height="280"></canvas>
+      </div>
+    </li>
+
+    <li class="article-entry">
+      <div class="article-content">
+        <h2 class="article-title">
           <a href="codex-embedding/">Embedding OpenAI Codex: The App Server and SDKs</a>
         </h2>
         <p class="article-excerpt">
@@ -428,6 +450,119 @@ body {
 </footer>
 
 <script>
+// Thumbnail: Post-training - a checkpoint flowing through SFT, DPO, and RL stages
+(function() {
+  const canvas = document.getElementById('thumb-post-training');
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = 480, cssH = 280;
+  canvas.width = cssW * dpr;
+  canvas.height = cssH * dpr;
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const w = cssW, h = cssH;
+
+  const stages = [
+    { label: 'base', sub: 'text', col: '#6B7280' },
+    { label: 'SFT', sub: 'demos', col: '#2563EB' },
+    { label: 'DPO', sub: 'pairs', col: '#D97706' },
+    { label: 'RL', sub: 'rewards', col: '#059669' }
+  ];
+  const bw = 92, bh = 66, gap = 24;
+  const x0 = (w - (4 * bw + 3 * gap)) / 2;
+  const by = 0.26 * h;
+  const sans = '-apple-system, BlinkMacSystemFont, sans-serif';
+  let time = 0;
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#FAF8F4';
+    ctx.fillRect(0, 0, w, h);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+
+    // post-training bracket over SFT, DPO, RL
+    const bx0 = x0 + bw + gap, bx1 = x0 + 4 * bw + 3 * gap;
+    ctx.strokeStyle = 'rgba(190,18,60,0.6)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bx0, by - 12);
+    ctx.lineTo(bx0, by - 22);
+    ctx.lineTo(bx1, by - 22);
+    ctx.lineTo(bx1, by - 12);
+    ctx.stroke();
+    ctx.font = '600 14px ' + sans;
+    ctx.fillStyle = 'rgba(190,18,60,0.85)';
+    ctx.fillText('post-training', (bx0 + bx1) / 2, by - 32);
+
+    // a checkpoint travels left to right; each stage lights up as it passes
+    const span = 4 * bw + 3 * gap;
+    const cycle = (time * 0.16) % 1;
+    const travel = x0 + cycle * span;
+    stages.forEach((st, i) => {
+      const x = x0 + i * (bw + gap);
+      if (i < 3) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + bw + 3, by + bh / 2);
+        ctx.lineTo(x + bw + gap - 3, by + bh / 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = travel > x ? 1 : 0.32;
+      ctx.fillStyle = st.col;
+      ctx.beginPath();
+      ctx.roundRect(x, by, bw, bh, 10);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 19px ' + sans;
+      ctx.fillText(st.label, x + bw / 2, by + 32);
+      ctx.font = '13px ' + sans;
+      ctx.fillText(st.sub, x + bw / 2, by + 51);
+    });
+
+    // traveling checkpoint
+    ctx.fillStyle = 'rgba(190,18,60,0.22)';
+    ctx.beginPath();
+    ctx.arc(travel, by + bh + 16, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#BE123C';
+    ctx.beginPath();
+    ctx.arc(travel, by + bh + 16, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // RL: a fan of attempts under the RL block, each graded pass or fail
+    const rlx = x0 + 3 * (bw + gap) + bw / 2;
+    const cy = by + bh + 26, R = 62;
+    for (let k = 0; k < 8; k++) {
+      const a = Math.PI * (0.12 + 0.76 * k / 7);
+      const px = rlx + Math.cos(a) * R;
+      const py = cy + Math.sin(a) * R * 0.75;
+      const pass = Math.sin(time * 1.2 + k * 2.3) > -0.25;
+      ctx.strokeStyle = 'rgba(5,150,105,0.18)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(rlx, by + bh);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      ctx.fillStyle = pass ? '#059669' : '#B91C1C';
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.font = '12px ' + sans;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillText('attempts, graded', rlx - 150, cy + 44);
+
+    time += 0.016;
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
 // Thumbnail: Codex embedding — three lifelines with JSON-RPC messages in flight
 (function() {
   const canvas = document.getElementById('thumb-codex-embedding');
