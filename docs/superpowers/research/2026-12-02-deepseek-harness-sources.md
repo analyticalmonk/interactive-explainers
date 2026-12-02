@@ -154,6 +154,9 @@ identical and each step's messages were the previous step's messages plus new on
   docs/architecture.md
 - Profiles: web, headless, sdk, sdk-minimal, acp; desktop app reserved. Bundles are patch layers;
   `dsh --profile web --dump-config` prints the tree.
+- Dumps with an empty home: web 202 top-level entries (99 dsh-base, 103 dsh-web-app), headless 101
+  (the same 99 ids, 2 dsh-headless). A patch replaces the whole `config`: patching
+  agent-default-model with only `model` dropped `provider`. Default home is `~/.dsh`. [run]
 - Agent presets in the web profile: standard (default), ptc, minimal, cordis.
   packages/bundle/web-app/presets/*.patch.yml. Minimal drops read/write/edit/grep/glob and uses a
   persistent shell.

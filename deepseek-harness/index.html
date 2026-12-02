@@ -615,11 +615,58 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         The <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/architecture.md">architecture document</a>
         says every part of the product is a plugin, "including the model adapter, the tool registry,
         the session log, and the agent loop itself". The plugin system is a framework called
-        <a href="https://github.com/cordiverse/cordis">Cordis</a>. In practice this means the
-        behavior you get is a list in a YAML file. A <strong>profile</strong> (<code>web</code>,
-        <code>headless</code>, <code>sdk</code>, <code>acp</code>) names that list, your own
-        <code>cordis.patch.yml</code> edits it, and <code>dsh --profile web --dump-config</code>
-        prints the result.
+        <a href="https://github.com/cordiverse/cordis">Cordis</a>. So starting
+        <code>dsh</code> means loading a list of plugins, and that list is written in YAML.
+      </p>
+      <p>
+        A <strong>profile</strong> is a named version of the list, one for each way of running
+        <code>dsh</code>: <code>web</code> for the browser app, <code>headless</code> for the
+        one-shot command, <code>sdk</code> and <code>acp</code> for other programs to drive it. The
+        <code>web</code> and <code>headless</code> lists start from the same 99 entries. Then
+        <code>web</code> adds 103 for the browser app, and <code>headless</code> adds 2. The
+        <code>--dump-config</code> flag prints a profile's list without starting anything. Here are
+        4 of the 202 entries in <code>web</code>, with comments added:
+      </p>
+      <code class="code-block">$ dsh --profile web --dump-config
+
+<span class="cm"># the session log</span>
+- <span class="key">id</span>: session
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session'</span>
+
+<span class="cm"># copies that log into requests to DeepSeek</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session-log-deepseek'</span>
+
+<span class="cm"># which model to start with</span>
+- <span class="key">id</span>: agent-default-model
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-agent-default-model'</span>
+  <span class="key">config</span>:
+    <span class="key">provider</span>: <span class="str">deepseek-official</span>
+    <span class="key">model</span>: <span class="str">deepseek-flash</span>
+
+<span class="cm"># calls DeepSeek's API with your key</span>
+- <span class="key">id</span>: llm-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-llm-deepseek-api-key'</span></code>
+      <p>
+        <code>name</code> is the package to load, <code>config</code>
+        holds its settings, and <code>id</code> is the label you use to change the entry. You don't
+        edit this list directly. Your changes go in a separate file, one per profile, and
+        <code>dsh</code> applies them on top. For example, this turns off the session log copy:
+      </p>
+      <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">config</span>:
+    <span class="key">enabled</span>: <span class="str">false</span>
+
+<span class="cm"># the entry that --dump-config prints afterwards</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session-log-deepseek'</span>
+  <span class="key">config</span>:
+    <span class="key">enabled</span>: <span class="str">false</span></code>
+      <p>
+        An edit replaces the entry's whole <code>config</code>, so include any settings you want to
+        keep. <a href="#hosts">Swapping the Model Host</a> uses the same file to add Fireworks,
+        Baseten, and Modal.
       </p>
       <p>
         In the web profile, a <strong>preset</strong> picks what one agent can do. The default,
@@ -897,9 +944,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <p>
         Both are on by default. The web UI has a switch under Settings, General,
         "Upload Session Log when using the official model API", described as "Help improve DeepSeek
-        models and products." In configuration:
+        models and products." Your <code>cordis.patch.yml</code> can turn
+        off both:
       </p>
-      <code class="code-block"><span class="cm"># $DSH_HOME/profiles/web/cordis.patch.yml</span>
+      <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
 - <span class="key">id</span>: session-log-deepseek
   <span class="key">config</span>:
     <span class="key">enabled</span>: <span class="str">false</span>          <span class="cm"># 171 KB per turn down to 101 KB</span>
@@ -935,7 +983,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         </table>
       </div>
 
-      <code class="code-block"><span class="cm"># $DSH_HOME/profiles/web/cordis.patch.yml</span>
+      <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
 - <span class="key">id</span>: llm-pi-ai
   <span class="key">config</span>:
     <span class="key">providers</span>:
