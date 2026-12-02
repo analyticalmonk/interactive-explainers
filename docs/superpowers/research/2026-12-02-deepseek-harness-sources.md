@@ -119,6 +119,20 @@ assistant/message, step/end, turn/end. On the official route
 - "Model-visible means logged. Every model request must be reconstructable from the log."
   docs/architecture.md [src]
 
+## How one request is built [src] + [run]
+
+Order in packages/core/agent-loop/src/agent.ts at rc.5: `preStep` claims input, resolves the tool
+set, and runs `systemPrompt.assemble()`; the request then takes tools from the header and messages
+from `session.deriveMessages()`; tool calls in the reply go to `tools.execute()`, which logs
+`tool/call` and `tool/result`. Tool results therefore reach the next request through the session
+log, not through prompt assembly. `additionalContexts` from tools are queued in the next-step inbox.
+Permission checks run inside the tool pipeline (`tools/pre-execute`); a denied call still yields a
+`tool/result` (docs/tool-execution-pipeline.md).
+
+Compared across the three steps of the captured turn, ignoring cache markers: on
+`deepseek-official`, `fireworks`, and the custom route, tool definitions and system prompt were
+identical and each step's messages were the previous step's messages plus new ones. [run]
+
 ## `dsh_session_log` [src]
 
 - Default `enabled: true`; mounted in `dsh-base`. packages/session/session-log-deepseek/src/index.ts,

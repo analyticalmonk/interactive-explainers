@@ -477,7 +477,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         <a href="#questions">Three Questions</a>
         <a href="#system-demo" class="sub">The whole system</a>
         <a href="#pieces">The Pieces on Your Machine</a>
-        <a href="#pieces-demo" class="sub">Process map</a>
+        <a href="#pieces-demo" class="sub">Inside dsh</a>
         <a href="#turn">One Question, Start to Finish</a>
         <a href="#turn-demo" class="sub">Recorded turn</a>
         <a href="#reading">How It Decides What to Read</a>
@@ -503,7 +503,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         files to open, what leaves your machine on each request, and how that changes when the
         model runs on Fireworks, Baseten, or Modal instead of at DeepSeek.
       </p>
-      <div class="meta">December 2026 &middot; 16 min read &middot; 6 figures</div>
+      <div class="meta">December 2026 &middot; 17 min read &middot; 6 figures</div>
     </header>
 
     <!-- INTRO -->
@@ -595,20 +595,19 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         at <code>127.0.0.1:3080</code>. The browser tab is a client and the Node process is the
         server, but both are on your machine. Nothing about that split involves a cloud. The same
         process also runs without a page, as a one-shot command (<code>headless</code>) or behind
-        a TypeScript or Python SDK.
+        a TypeScript or Python SDK. Figure 2 opens up that process.
       </p>
 
       <div class="figure" id="pieces-demo">
-        <div class="figure-label">Figure 2 - The process map</div>
+        <div class="figure-label">Figure 2 - Inside dsh</div>
         <div class="figure-canvas-wrap">
-          <canvas id="canvas-pieces" width="720" height="400" role="img" aria-label="Map of the dsh process on your machine with six parts, the local disk and child processes below it, and two remote boxes: model host and vendor cloud."></canvas>
+          <canvas id="canvas-pieces" width="720" height="440" role="img" aria-label="Diagram of the six parts inside dsh. Tools send definitions to prompt assembly and results to the session log. Prompt assembly and the session log both feed the agent loop, which sends a request through the model adapter to the model host. Tool calls in the reply go through permissions to the tools."></canvas>
         </div>
         <div class="figure-controls" id="pieces-controls"></div>
         <div class="figure-detail" id="pieces-detail" aria-live="polite"></div>
         <div class="figure-caption">
-          Pick a part to see what it does and what it connects to. The two lines leaving your machine
-          are the model request and web search. Shell commands, <code>web_fetch</code>, and remote MCP
-          servers can reach the network too, when the model uses them.
+          Arrows show what each part hands to another. Pick a part, or follow one tool result into the
+          next request.
         </div>
       </div>
 
@@ -715,6 +714,27 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <p>
         A fourth request ran on the side: a short one asking the same model for a session title. It
         contained your first message and nothing from the project.
+      </p>
+
+      <h3>How a result gets into the next request</h3>
+      <p>
+        Two parts of <code>dsh</code> build each request. Prompt assembly supplies the system prompt
+        and the list of tools. The session log supplies the messages. A tool feeds both, in different
+        ways: its definition goes to prompt assembly, and its results go to the log.
+      </p>
+      <p>
+        So when <code>grep</code> returned in the recorded turn, prompt assembly wasn't involved. The
+        result was written to the log, and the loop started another step because the model still had
+        to see it. The messages read back from the log now ended with the model's call and its
+        result. In the captures from the DeepSeek, Fireworks, and custom routes, the system prompt
+        and tool list were identical in all three steps, and each step's messages were the previous
+        ones with new ones added at the end. An unchanged beginning also lets a host reuse cached
+        work.
+      </p>
+      <p>
+        A tool call can also queue extra context for the next step. That is how
+        <code>src/pricing/AGENTS.md</code> arrived in the third request. It was recorded as a message
+        of its own, separate from the <code>read</code> result.
       </p>
 
       <h3>Every step resends the history</h3>
@@ -1386,7 +1406,7 @@ function canvasPoint(canvas, e, w, h) {
 })();
 
 /* ============================================
-   FIGURE 2 - The process map
+   FIGURE 2 - Inside dsh
    ============================================ */
 (function() {
   const init = initCanvas('canvas-pieces');
@@ -1394,143 +1414,181 @@ function canvasPoint(canvas, e, w, h) {
   const { canvas, ctx, w, h } = init;
 
   const parts = [
-    { id: 'loop', name: 'Agent loop', text: 'Runs steps until nothing is owed: ask the model, run the tools it called, append the results, ask again. It is a plugin like the rest.', sub: 'Package core/agent-loop. Talks to every other part and to nothing outside the process.' },
-    { id: 'adapter', name: 'Model adapter', text: 'Turns a step into one HTTP request for the selected route and streams the answer back. This is the part that carries your conversation off the machine.', sub: 'Packages llm/llm-deepseek and llm/llm-pi-ai. Swap it by picking another provider in Settings, Models.' },
-    { id: 'prompt', name: 'Prompt assembly', text: 'Collects the system prompt from sections that other plugins register, plus context such as the working directory and instruction files.', sub: 'Packages core/system-prompt and context/agent-instructions. Reads AGENTS.md and CLAUDE.md from disk.' },
-    { id: 'tools', name: 'Tools', text: 'The registry of actions the model may call: read, grep, glob, edit, bash, web_search, subagent, and others. Each call runs in or under this process.', sub: 'Package core/tools. Files and commands stay local. web_search calls a remote service, and web_fetch and shell commands can reach the network.' },
-    { id: 'log', name: 'Session log', text: 'An append-only record of every message, tool call, and result. The history sent to the model is computed from it.', sub: 'Package core/session. Saved as compressed JSONL under ~/.dsh/sessions.' },
-    { id: 'perm', name: 'Permissions', text: 'Sandbox mode limits which file changes are possible. Approval policy decides whether the model may ask you for more.', sub: 'Packages sandbox/* and interaction/*. Wraps child processes with bwrap, Landlock, Seatbelt, or a Windows ACL runner.' }
+    { id: 'loop', name: 'Agent loop', x: 270, y: 146, w: 130, h: 70,
+      text: 'Runs steps until nothing is owed. For each step it takes the system prompt and tool list from prompt assembly and the messages from the session log, sends the request, and passes on any tool calls in the reply.',
+      sub: 'Package core/agent-loop. It is a plugin like the rest.' },
+    { id: 'prompt', name: 'Prompt assembly', x: 44, y: 62, w: 146, h: 56,
+      text: 'Builds the system prompt and the tool list for each step. Other plugins register sections of the prompt, and each tool adds its definition and a line of guidance. It never handles tool results.',
+      sub: 'Package core/system-prompt. In the recorded turn its output was the same in all three steps.' },
+    { id: 'log', name: 'Session log', x: 44, y: 244, w: 146, h: 56,
+      text: 'An append-only record of every message, tool call, and result. The messages in each request are computed from it. Instruction files such as AGENTS.md are added here too, as messages.',
+      sub: 'Package core/session. Saved as compressed JSONL under ~/.dsh/sessions.' },
+    { id: 'adapter', name: 'Model adapter', x: 458, y: 146, w: 112, h: 70,
+      text: 'Turns a step into one HTTP request for the selected route and streams the reply back. This is the part that carries your conversation off the machine.',
+      sub: 'Packages llm/llm-deepseek and llm/llm-pi-ai. Swap it by picking another provider in Settings, Models.' },
+    { id: 'perm', name: 'Permissions', x: 270, y: 262, w: 130, h: 40,
+      text: 'Checks each call before it runs. Sandbox mode limits which file changes are possible, and approval policy decides whether the model may ask you for more. A denied call still returns a result the model can see.',
+      sub: 'Packages sandbox/* and interaction/*. Shell commands are wrapped with bwrap, Landlock, Seatbelt, or a Windows ACL runner.' },
+    { id: 'tools', name: 'Tools', x: 270, y: 344, w: 130, h: 56,
+      text: 'The actions the model may call: read, grep, glob, edit, bash, web_search, and others. A tool\'s definition goes to prompt assembly and its results go to the session log. Oversized results are cut down before they are logged.',
+      sub: 'Package core/tools. web_search and web_fetch reach the network, and so can shell commands and MCP servers.' }
   ];
-  let sel = 1;
+  const P = {};
+  parts.forEach(p => { P[p.id] = p; });
+  const files = { x: 458, y: 344, w: 112, h: 56 };
+  const host = { x: 614, y: 132, w: 94, h: 98 };
 
-  const M = { x: 14, y: 30, w: 486, h: 356 };
-  const D = { x: 166, y: 62, w: 320, h: 196 };
-  const tile = i => ({ x: D.x + 14 + (i % 2) * 150, y: D.y + 28 + Math.floor(i / 2) * 54, w: 142, h: 44 });
-  const disk = [
-    { x: 30, y: 296, w: 128, h: 72, t: 'Workspace files', s: ['your code,', 'AGENTS.md'] },
-    { x: 186, y: 296, w: 128, h: 72, t: '~/.dsh', s: ['sessions, keys,', 'profiles'] },
-    { x: 342, y: 296, w: 144, h: 72, t: 'Child processes', s: ['rg, bash,', 'MCP servers'] }
+  // what each part hands to another: path points, label, label position, color
+  const E = {
+    defs:    { pts: [[270, 386], [24, 386], [24, 90], [44, 90]], from: 'tools', to: 'prompt', t: 'definitions', lx: 150, ly: 402, c: 'local' },
+    prompt:  { pts: [[190, 90], [335, 90], [335, 146]], from: 'prompt', to: 'loop', t: 'system prompt + tool list', lx: 264, ly: 82, c: 'local' },
+    hist:    { pts: [[117, 244], [117, 172], [270, 172]], from: 'log', to: 'loop', t: 'messages so far', lx: 190, ly: 164, c: 'local' },
+    append:  { pts: [[270, 200], [226, 200], [226, 272], [190, 272]], from: 'loop', to: 'log', t: 'new messages', lx: 233, ly: 238, al: 'left', c: 'local' },
+    req:     { pts: [[400, 168], [458, 168]], from: 'loop', to: 'adapter', t: 'request', lx: 429, ly: 161, c: 'local' },
+    send:    { pts: [[570, 168], [614, 168]], from: 'adapter', to: 'host', c: 'host' },
+    recv:    { pts: [[614, 196], [570, 196]], from: 'host', to: 'adapter', c: 'host' },
+    reply:   { pts: [[458, 196], [400, 196]], from: 'adapter', to: 'loop', t: 'reply', lx: 429, ly: 211, c: 'local' },
+    call:    { pts: [[335, 216], [335, 262]], from: 'loop', to: 'perm', t: 'tool calls', lx: 343, ly: 252, al: 'left', c: 'local' },
+    allowed: { pts: [[335, 302], [335, 344]], from: 'perm', to: 'tools', t: 'if allowed', lx: 343, ly: 327, al: 'left', c: 'local' },
+    run:     { pts: [[400, 362], [458, 362]], from: 'tools', to: 'files', t: 'run', lx: 429, ly: 355, c: 'local' },
+    out:     { pts: [[458, 384], [400, 384]], from: 'files', to: 'tools', t: 'output', lx: 429, ly: 400, c: 'local' },
+    result:  { pts: [[270, 362], [117, 362], [117, 300]], from: 'tools', to: 'log', t: 'results', lx: 194, ly: 355, c: 'local' }
+  };
+  const walk = [
+    { on: ['defs', 'prompt', 'hist'], title: 'The loop builds a request', text: 'The system prompt and tool list come from prompt assembly, which already holds each tool\'s definition. The messages so far come from the session log.' },
+    { on: ['req', 'send'], title: 'The adapter sends it', text: 'The request goes to the model host as one HTTP call.' },
+    { on: ['recv', 'reply', 'append'], title: 'The model replies with a tool call', text: 'Say it asks for grep. The loop writes the reply to the session log before acting on it.' },
+    { on: ['call', 'allowed', 'run', 'out'], title: 'The call is checked and run', text: 'Permissions decide whether the call may run. The tool then runs on your machine and collects the output.' },
+    { on: ['result'], title: 'The result goes to the session log', text: 'Prompt assembly is not involved. The result is recorded as an event, after being cut down if it is too large.' },
+    { on: ['hist', 'prompt'], title: 'The next request includes it', text: 'The loop starts another step. The messages now end with the call and its result, and the system prompt and tool list are the same as before.' }
   ];
-  const hostB = { x: 540, y: 78, w: 166, h: 92 };
-  const vendB = { x: 540, y: 206, w: 166, h: 92 };
-  const tileMid = i => { const b = tile(i); return { x: b.x + b.w / 2, y: b.y + b.h / 2, r: b.x + b.w, b: b.y + b.h, l: b.x, t: b.y }; };
 
-  // Connections drawn when a part is selected. kind picks the color.
-  function links(i) {
-    const m = tileMid(i);
-    switch (parts[i].id) {
-      case 'loop': return [];
-      case 'adapter': return [[m.r, m.y, hostB.x, m.y, 'host']];
-      case 'prompt': return [[m.l + 20, D.y + D.h, disk[0].x + 70, disk[0].y, 'local']];
-      case 'tools': return [
-        [D.x + 20, D.y + D.h, disk[0].x + 92, disk[0].y, 'local'],
-        [D.x + 240, D.y + D.h, disk[2].x + 70, disk[2].y, 'local'],
-        [m.r, m.y, vendB.x, vendB.y + 18, 'vendor']];
-      case 'log': return [[D.x + 84, D.y + D.h, disk[1].x + 62, disk[1].y, 'local']];
-      case 'perm': return [[D.x + 240, D.y + D.h, disk[2].x + 70, disk[2].y, 'local']];
-    }
-    return [];
-  }
-
+  let sel = null, step = -1, t0 = performance.now();
   const controls = document.getElementById('pieces-controls');
   const detail = document.getElementById('pieces-detail');
-  const btns = parts.map((p, i) => {
+  const follow = document.createElement('button');
+  follow.className = 'ctrl-btn primary';
+  follow.style.minWidth = '9.5rem';
+  follow.addEventListener('click', () => {
+    sel = null;
+    step = (step + 1) % walk.length;
+    sync();
+  });
+  controls.appendChild(follow);
+  const sep = document.createElement('span');
+  sep.className = 'ctrl-separator';
+  controls.appendChild(sep);
+  const btns = parts.map(p => {
     const b = document.createElement('button');
     b.className = 'ctrl-btn';
     b.textContent = p.name;
-    b.addEventListener('click', () => select(i));
+    b.addEventListener('click', () => pick(p.id));
     controls.appendChild(b);
     return b;
   });
-  function select(i) {
-    sel = i;
-    btns.forEach((b, k) => b.classList.toggle('active', k === i));
-    const p = parts[i];
-    detail.innerHTML = '<span class="t">' + p.name + '</span>' + p.text + '<span class="s">' + p.sub + '</span>';
+  function pick(id) { sel = sel === id ? null : id; step = -1; sync(); }
+  function sync() {
+    t0 = performance.now();
+    btns.forEach((b, i) => b.classList.toggle('active', parts[i].id === sel));
+    follow.textContent = step < 0 ? 'Follow a tool result' : step === walk.length - 1 ? 'Start again' : 'Next';
+    if (step >= 0) {
+      detail.innerHTML = '<span class="t">' + (step + 1) + ' of ' + walk.length + '. ' + walk[step].title + '</span>' + walk[step].text;
+    } else if (sel) {
+      detail.innerHTML = '<span class="t">' + P[sel].name + '</span>' + P[sel].text + '<span class="s">' + P[sel].sub + '</span>';
+    } else {
+      detail.innerHTML = '<span class="t">Six parts and what they hand each other</span>Two of them build every request: prompt assembly supplies the instructions and tool list, and the session log supplies the messages.';
+    }
   }
   function hit(e) {
-    const pt = canvasPoint(canvas, e, w, h);
-    return parts.findIndex((_, i) => { const b = tile(i); return pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h; });
+    const q = canvasPoint(canvas, e, w, h);
+    return parts.find(p => q.x >= p.x && q.x <= p.x + p.w && q.y >= p.y && q.y <= p.y + p.h);
   }
-  canvas.addEventListener('click', e => { const i = hit(e); if (i >= 0) select(i); });
-  canvas.addEventListener('mousemove', e => { canvas.style.cursor = hit(e) >= 0 ? 'pointer' : 'default'; });
+  canvas.addEventListener('click', e => { const p = hit(e); if (p) pick(p.id); });
+  canvas.addEventListener('mousemove', e => { canvas.style.cursor = hit(e) ? 'pointer' : 'default'; });
 
-  function dot(x1, y1, x2, y2, k, color) {
-    ctx.fillStyle = color;
+  const active = k => step >= 0 ? walk[step].on.includes(k) : sel ? (E[k].from === sel || E[k].to === sel) : null;
+
+  function path(pts, color, lw) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    if (pts.length > 2) ctx.lineTo(pts[pts.length - 2][0], pts[pts.length - 2][1]);
+    ctx.stroke();
+    const a = pts[pts.length - 2], b = pts[pts.length - 1];
+    arrow(ctx, a[0], a[1], b[0], b[1], color, lw);
+  }
+  function along(pts, k) {
+    const len = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+    let d = k * len.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < len.length; i++) {
+      if (d <= len[i] || i === len.length - 1) {
+        const f = len[i] ? Math.min(1, d / len[i]) : 0;
+        return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
+      }
+      d -= len[i];
+    }
   }
 
   function draw() {
-    const now = REDUCED ? 600 : performance.now();
+    const el = REDUCED ? 0.7 : (performance.now() - t0) / 1400;
     ctx.clearRect(0, 0, w, h);
+    box(ctx, 10, 20, 586, 400, 12, LOC.local.bg, LOC.local.bd, 1.5);
+    label(ctx, 'YOUR MACHINE', 24, 42, '600 11px ' + SANS, LOC.local.dk);
 
-    box(ctx, M.x, M.y, M.w, M.h, 12, LOC.local.bg, LOC.local.bd, 1.5);
-    label(ctx, 'YOUR MACHINE', M.x + 14, M.y + 19, '600 11px ' + SANS, LOC.local.dk);
-
-    // browser
-    box(ctx, 30, 96, 104, 78, 8, '#fff', LOC.local.bd, 1.2);
-    label(ctx, 'Browser tab', 82, 122, '600 12px ' + SANS, INK, 'center');
-    label(ctx, 'or CLI, SDK,', 82, 142, '11px ' + SANS, INK2, 'center');
-    label(ctx, 'desktop app', 82, 158, '11px ' + SANS, INK2, 'center');
-    arrow(ctx, 134, 128, D.x, 128, LOC.local.c, 1.5);
-    arrow(ctx, D.x, 146, 134, 146, LOC.local.c, 1.5);
-    label(ctx, '127.0.0.1:3080', 82, 194, '10.5px ' + MONO, LOC.local.dk, 'center');
-
-    // dsh process
-    box(ctx, D.x, D.y, D.w, D.h, 10, '#fff', LOC.local.c, 1.5);
-    label(ctx, 'dsh process (Node)', D.x + 14, D.y + 19, '600 12px ' + SANS, INK);
-
-    // remote boxes
-    box(ctx, hostB.x, hostB.y, hostB.w, hostB.h, 10, LOC.host.bg, LOC.host.bd, 1.5);
-    label(ctx, 'MODEL HOST', hostB.x + 14, hostB.y + 24, '600 11px ' + SANS, LOC.host.dk);
-    label(ctx, 'DeepSeek, Fireworks,', hostB.x + 14, hostB.y + 48, '12px ' + SANS, INK);
-    label(ctx, 'your own server, ...', hostB.x + 14, hostB.y + 66, '12px ' + SANS, INK);
-    box(ctx, vendB.x, vendB.y, vendB.w, vendB.h, 10, LOC.vendor.bg, LOC.vendor.bd, 1.5);
-    label(ctx, 'VENDOR CLOUD', vendB.x + 14, vendB.y + 24, '600 11px ' + SANS, LOC.vendor.dk);
-    label(ctx, 'DeepSeek search,', vendB.x + 14, vendB.y + 48, '12px ' + SANS, INK);
-    label(ctx, 'sign-in, feedback', vendB.x + 14, vendB.y + 66, '12px ' + SANS, INK);
-
-    // disk row
-    disk.forEach(d => {
-      box(ctx, d.x, d.y, d.w, d.h, 8, '#fff', LOC.local.bd, 1.2);
-      label(ctx, d.t, d.x + d.w / 2, d.y + 23, '600 12px ' + SANS, INK, 'center');
-      label(ctx, d.s[0], d.x + d.w / 2, d.y + 42, '11px ' + SANS, INK2, 'center');
-      label(ctx, d.s[1], d.x + d.w / 2, d.y + 57, '11px ' + SANS, INK2, 'center');
+    const keys = Object.keys(E);
+    const order = keys.filter(k => !active(k)).concat(keys.filter(k => active(k)));
+    order.forEach(k => {
+      const e = E[k], a = active(k);
+      ctx.globalAlpha = a === false ? 0.2 : 1;
+      path(e.pts, LOC[e.c].c, a ? 2.6 : 1.5);
+      if (e.t) label(ctx, e.t, e.lx, e.ly, (a ? '600 ' : '') + '11.5px ' + SANS, a ? INK : INK2, e.al || 'center');
+      ctx.globalAlpha = 1;
     });
 
-    // standing remote lines
-    const a = tileMid(1), t = tileMid(3);
-    arrow(ctx, a.r, a.y, hostB.x, a.y, sel === 1 ? LOC.host.c : LOC.host.bd, sel === 1 ? 2.5 : 1.5);
-    arrow(ctx, t.r, t.y, vendB.x, vendB.y + 18, sel === 3 ? LOC.vendor.c : LOC.vendor.bd, sel === 3 ? 2.5 : 1.5, [5, 4]);
+    const lit = new Set();
+    if (step >= 0 || sel) keys.filter(active).forEach(k => { lit.add(E[k].from); lit.add(E[k].to); });
+    const faded = id => (step >= 0 || sel) && !lit.has(id) && sel !== id;
 
-    // selected links
-    links(sel).forEach(([x1, y1, x2, y2, kind], i) => {
-      if (kind === 'local') arrow(ctx, x1, y1, x2, y2, LOC.local.c, 2.2);
-      const k = REDUCED ? 0.5 : ((now / 1600 + i * 0.3) % 1);
-      dot(x1, y1, x2, y2, k, LOC[kind].c);
+    parts.forEach(p => {
+      const on = p.id === sel;
+      ctx.globalAlpha = faded(p.id) ? 0.4 : 1;
+      box(ctx, p.x, p.y, p.w, p.h, 8, on ? LOC.local.c : '#fff', LOC.local.c, 1.6);
+      label(ctx, p.name, p.x + p.w / 2, p.y + p.h / 2 + 4.5, '600 12.5px ' + SANS, on ? '#fff' : INK, 'center');
+      ctx.globalAlpha = 1;
     });
+    ctx.globalAlpha = faded('files') ? 0.4 : 1;
+    box(ctx, files.x, files.y, files.w, files.h, 8, '#F4FAF8', LOC.local.bd, 1.3);
+    label(ctx, 'Files and shell', files.x + files.w / 2, files.y + 32, '12px ' + SANS, INK2, 'center');
+    ctx.globalAlpha = faded('host') ? 0.4 : 1;
+    box(ctx, host.x, host.y, host.w, host.h, 10, LOC.host.bg, LOC.host.bd, 1.5);
+    label(ctx, 'MODEL', host.x + host.w / 2, host.y + 46, '600 11px ' + SANS, LOC.host.dk, 'center');
+    label(ctx, 'HOST', host.x + host.w / 2, host.y + 61, '600 11px ' + SANS, LOC.host.dk, 'center');
+    ctx.globalAlpha = 1;
 
-    // tiles
-    parts.forEach((p, i) => {
-      const b = tile(i), on = i === sel;
-      box(ctx, b.x, b.y, b.w, b.h, 7, on ? LOC.local.c : '#F7F8FB', on ? LOC.local.c : 'rgba(0,0,0,0.14)', 1.2);
-      label(ctx, p.name, b.x + b.w / 2, b.y + 27, '600 12.5px ' + SANS, on ? '#fff' : INK, 'center');
+    // moving dots on the active links; a walk step plays its links one after another
+    const act = step >= 0 ? walk[step].on : sel ? keys.filter(active) : [];
+    const together = step < 0 || step === 0 || step === walk.length - 1;
+    act.forEach((k, i) => {
+      let f;
+      if (REDUCED) f = 0.6;
+      else if (together) f = el % 1;
+      else {
+        const u = (el * 1.2) % act.length;
+        if (Math.floor(u) !== i) return;
+        f = u - i;
+      }
+      const q = along(E[k].pts, f);
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(q[0], q[1], 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = LOC[E[k].c].c;
+      ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fill();
     });
-
-    if (parts[sel].id === 'loop') {
-      // the loop touches every other tile
-      const m = tileMid(0);
-      const k = REDUCED ? 0.5 : (now / 900) % 5;
-      const order = [2, 1, 3, 5, 4];
-      const n = order[Math.floor(k)];
-      const b = tile(n);
-      box(ctx, b.x - 2, b.y - 2, b.w + 4, b.h + 4, 8, null, LOC.local.c, 2);
-    }
     requestAnimationFrame(draw);
   }
-  select(1);
+  sync();
   draw();
 })();
 
