@@ -475,6 +475,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
     <div class="sidebar-inner">
       <nav id="toc">
         <a href="#questions">Three Questions</a>
+        <a href="#system-demo" class="sub">The whole system</a>
         <a href="#pieces">The Pieces on Your Machine</a>
         <a href="#pieces-demo" class="sub">Process map</a>
         <a href="#turn">One Question, Start to Finish</a>
@@ -502,7 +503,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         files to open, what leaves your machine on each request, and how that changes when the
         model runs on Fireworks, Baseten, or Modal instead of at DeepSeek.
       </p>
-      <div class="meta">December 2026 &middot; 16 min read &middot; 5 figures</div>
+      <div class="meta">December 2026 &middot; 16 min read &middot; 6 figures</div>
     </header>
 
     <!-- INTRO -->
@@ -527,8 +528,29 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         The questions come from where a harness sits, between your code and a model. Which files does
         it open? Where do their contents go? How much of it runs on your machine? The next two
         sections cover the parts of <code>dsh</code> and follow one complete run, and the three after
-        that take one question each. Here are the questions with their short answers.
+        that take one question each. Figure 1 shows the whole system those sections zoom into.
       </p>
+      <p>
+        Three colors mark location in every figure:
+        <span class="place local">your machine</span>,
+        <span class="place host">model host</span> (whoever runs inference), and
+        <span class="place vendor">vendor cloud</span> (other services from the harness maker,
+        such as search or sign-in).
+      </p>
+
+      <div class="figure" id="system-demo">
+        <div class="figure-label">Figure 1 - The whole system</div>
+        <div class="figure-controls top" id="system-controls"></div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-system" width="720" height="400" role="img" aria-label="System overview. On your machine: you, dsh, your files and shell, and the session history. Remote: a model host, vendor cloud services, and a cloud runner that dsh does not ship."></canvas>
+        </div>
+        <div class="figure-detail" id="system-detail" aria-live="polite"></div>
+        <div class="figure-caption">
+          Pick a question to see the part of the system it is about.
+        </div>
+      </div>
+
+      <p>Here are the same three questions with their short answers.</p>
 
       <div class="answers">
         <div class="answer">
@@ -563,13 +585,6 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         byte counts below come from those captures. Other claims come from the source code or vendor
         docs, linked where they appear.
       </p>
-      <p>
-        Three colors mark location in every figure:
-        <span class="place local">your machine</span>,
-        <span class="place host">model host</span> (whoever runs inference), and
-        <span class="place vendor">vendor cloud</span> (other services from the harness maker,
-        such as search or sign-in).
-      </p>
     </section>
 
     <!-- PIECES -->
@@ -584,7 +599,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       </p>
 
       <div class="figure" id="pieces-demo">
-        <div class="figure-label">Figure 1 - The process map</div>
+        <div class="figure-label">Figure 2 - The process map</div>
         <div class="figure-canvas-wrap">
           <canvas id="canvas-pieces" width="720" height="400" role="img" aria-label="Map of the dsh process on your machine with six parts, the local disk and child processes below it, and two remote boxes: model host and vendor cloud."></canvas>
         </div>
@@ -666,7 +681,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       </p>
 
       <div class="figure" id="turn-demo">
-        <div class="figure-label">Figure 2 - One recorded turn</div>
+        <div class="figure-label">Figure 3 - One recorded turn</div>
         <div class="figure-canvas-wrap">
           <canvas id="canvas-turn" width="720" height="480" role="img" aria-label="Sequence diagram of one recorded turn across four lanes: you, the dsh process, disk and shell, and the model host, with a session log strip below."></canvas>
         </div>
@@ -730,8 +745,8 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         there down to your working directory, after any personal ones in <code>~/.dsh</code> and
         <code>~/.agents</code>. The project files and the personal files each get a 64&nbsp;KiB
         budget, and when a group is over budget the broadest files are dropped first. Deeper
-        instruction files load only after the model reads or edits something near them, as Figure 2
-        showed.
+        instruction files load only after the model reads or edits something near them, as Figure 3
+        will show.
       </p>
       <p>
         Two things look like file loading and are not. Typing <code>@src/app.ts</code> in the web UI
@@ -764,7 +779,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       </p>
 
       <div class="figure" id="reading-demo">
-        <div class="figure-label">Figure 3 - What one read returns</div>
+        <div class="figure-label">Figure 4 - What one read returns</div>
         <div class="figure-controls top">
           <button class="ctrl-btn read-preset active" data-l="300" data-c="40">Source file</button>
           <button class="ctrl-btn read-preset" data-l="5000" data-c="9">Short lines</button>
@@ -831,7 +846,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       </p>
 
       <div class="figure" id="hosts-demo">
-        <div class="figure-label">Figure 4 - The same turn, five routes</div>
+        <div class="figure-label">Figure 5 - The same turn, five routes</div>
         <div class="figure-controls top" id="hosts-routes"></div>
         <div class="figure-canvas-wrap">
           <canvas id="canvas-hosts" width="720" height="470" role="img" aria-label="Flow from your machine to the selected model host, with stacked bars showing the size and contents of the four requests in the recorded turn. The same numbers are in the table below."></canvas>
@@ -965,7 +980,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       </p>
 
       <div class="figure" id="placement-demo">
-        <div class="figure-label">Figure 5 - Where each job runs</div>
+        <div class="figure-label">Figure 6 - Where each job runs</div>
         <div class="figure-controls top">
           <span class="ctrl-label">Harness</span>
           <button class="ctrl-btn place-h active" data-h="dsh">dsh</button>
@@ -1176,7 +1191,202 @@ function canvasPoint(canvas, e, w, h) {
 })();
 
 /* ============================================
-   FIGURE 1 - The process map
+   FIGURE 1 - The whole system
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-system');
+  if (!init) return;
+  const { ctx, w, h } = init;
+
+  const modes = [
+    { btn: 'Overview', title: 'One local program, one remote model',
+      text: 'dsh runs on your machine. It sends requests to a model host, and the model replies with an answer or with tool calls for dsh to run. The numbers mark where each question applies.' },
+    { btn: '1. Which files?', title: 'The model chooses, dsh opens',
+      text: 'The model picks a file by replying with a tool call. dsh opens it locally and puts the contents in the next request. Instruction files such as AGENTS.md are the exception, because dsh loads them by itself.' },
+    { btn: '2. Where does data go?', title: 'Straight to the host you picked',
+      text: 'Each request goes directly from your machine to the model host. Requests to DeepSeek\'s API also carry a copy of the session log by default. Web search is a separate call to DeepSeek, offered only when you have a DeepSeek key or sign-in.' },
+    { btn: '3. What runs where?', title: 'Everything but the model is local',
+      text: 'The loop, tools, files, shell, and history are on your machine. The model host can be a server you own. Codex and Claude Code also offer a cloud runner, which moves the whole left side to the vendor\'s machines.' }
+  ];
+  let mode = 0;
+
+  const controls = document.getElementById('system-controls');
+  const detail = document.getElementById('system-detail');
+  const btns = modes.map((m, i) => {
+    const b = document.createElement('button');
+    b.className = 'ctrl-btn';
+    b.textContent = m.btn;
+    b.addEventListener('click', () => select(i));
+    controls.appendChild(b);
+    return b;
+  });
+  let t0 = performance.now();
+  function select(i) {
+    mode = i;
+    t0 = performance.now();
+    btns.forEach((b, k) => b.classList.toggle('active', k === i));
+    detail.innerHTML = '<span class="t">' + modes[i].title + '</span>' + modes[i].text;
+  }
+
+  const Z = { x: 14, y: 16, w: 402, h: 368 };
+  const you = { x: 30, y: 76, w: 84, h: 60 };
+  const dsh = { x: 166, y: 54, w: 148, h: 104 };
+  const files = { x: 30, y: 268, w: 178, h: 92 };
+  const hist = { x: 226, y: 268, w: 174, h: 92 };
+  const host = { x: 532, y: 40, w: 174, h: 118 };
+  const vend = { x: 532, y: 186, w: 174, h: 74 };
+  const run = { x: 532, y: 288, w: 174, h: 96 };
+  const reqY = 84, repY = 120;
+  const downX = 178, upX = 197;
+
+  // which parts stay at full strength in each mode
+  const on = {
+    you:   [1, 0, 0, 1], dsh: [1, 1, 1, 1], files: [1, 1, 0, 1], hist: [1, 0, 1, 1],
+    host:  [1, 1, 1, 1], vend: [1, 0, 1, 1], run: [1, 0, 0, 1],
+    fileLinks: [1, 1, 0, 0], histLink: [1, 0, 1, 0], youLink: [1, 0, 0, 0],
+    req: [1, 1, 1, 0], rep: [1, 1, 0, 0], search: [1, 0, 1, 0]
+  };
+  // question 1 uses the space of the two lower remote boxes for its step list
+  const hidden = key => mode === 1 && (key === 'vend' || key === 'run' || key === 'search');
+  const lift = key => { ctx.globalAlpha = hidden(key) ? 0 : on[key][mode] ? 1 : 0.22; };
+
+  function node(b, pal, title, lines, key, strong) {
+    lift(key);
+    box(ctx, b.x, b.y, b.w, b.h, 9, '#fff', strong ? pal.c : pal.bd, strong ? 2 : 1.3);
+    const cx = b.x + b.w / 2;
+    const top = b.y + b.h / 2 - lines.length * 8 + 4;
+    label(ctx, title, cx, top, '600 13px ' + SANS, INK, 'center');
+    lines.forEach((l, i) => label(ctx, l, cx, top + 18 + i * 16, '11.5px ' + SANS, INK2, 'center'));
+    ctx.globalAlpha = 1;
+  }
+  function remote(b, pal, head, lines, key, dashed) {
+    lift(key);
+    ctx.setLineDash(dashed ? [5, 4] : []);
+    box(ctx, b.x, b.y, b.w, b.h, 10, pal.bg, pal.bd, 1.5);
+    ctx.setLineDash([]);
+    label(ctx, head, b.x + 13, b.y + 22, '600 11px ' + SANS, pal.dk);
+    lines.forEach((l, i) => label(ctx, l, b.x + 13, b.y + 43 + i * 17, '12px ' + SANS, INK));
+    ctx.globalAlpha = 1;
+  }
+  function badge(x, y, n) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1E2338';
+    ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fill();
+    label(ctx, String(n), x, y + 4.5, '700 12.5px ' + SANS, '#fff', 'center');
+  }
+  function letter(x, y, i, act) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x, y, 10.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = act ? '#1E2338' : '#8B90A3';
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+    label(ctx, 'abcd'[i], x, y + 3.5, '600 11px ' + SANS, '#fff', 'center');
+  }
+  function tag(b, text, pal) {
+    ctx.font = '600 10.5px ' + SANS;
+    const tw = ctx.measureText(text).width + 14;
+    box(ctx, b.x + b.w - tw - 8, b.y - 9, tw, 18, 9, pal.c, null);
+    label(ctx, text, b.x + b.w - 8 - tw / 2, b.y + 4, '600 10.5px ' + SANS, '#fff', 'center');
+  }
+  function dot(x1, y1, x2, y2, k, c) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  const GRAY = { c: '#6B7280', bg: '#FAFAFA', bd: 'rgba(0,0,0,0.22)', dk: 'rgba(0,0,0,0.5)' };
+
+  function draw() {
+    const el = REDUCED ? 0 : (performance.now() - t0) / 1000;
+    ctx.clearRect(0, 0, w, h);
+
+    // machine zone
+    box(ctx, Z.x, Z.y, Z.w, Z.h, 12, LOC.local.bg, mode === 3 ? LOC.local.c : LOC.local.bd, mode === 3 ? 2.5 : 1.5);
+    label(ctx, 'YOUR MACHINE', Z.x + 14, Z.y + 22, '600 11px ' + SANS, LOC.local.dk);
+
+    // links
+    lift('youLink');
+    arrow(ctx, you.x + you.w, 98, dsh.x, 98, LOC.local.c, 1.5);
+    arrow(ctx, dsh.x, 116, you.x + you.w, 116, LOC.local.c, 1.5);
+    lift('fileLinks');
+    arrow(ctx, downX, dsh.y + dsh.h, downX, files.y, LOC.local.c, mode === 1 ? 2.2 : 1.5);
+    arrow(ctx, upX, files.y, upX, dsh.y + dsh.h, LOC.local.c, mode === 1 ? 2.2 : 1.5);
+    if (mode !== 2) {
+      label(ctx, 'open, search, run', downX - 8, 216, '11.5px ' + SANS, INK2, 'right');
+      label(ctx, 'results', upX + 8, 216, '11.5px ' + SANS, INK2);
+    }
+    lift('histLink');
+    arrow(ctx, 294, dsh.y + dsh.h, 294, hist.y, LOC.local.c, 1.5);
+    lift('req');
+    arrow(ctx, dsh.x + dsh.w, reqY, host.x, reqY, LOC.host.c, mode === 2 ? 2.4 : 1.7);
+    label(ctx, 'request: context and results', 423, reqY - 8, '11.5px ' + SANS, INK, 'center');
+    lift('rep');
+    arrow(ctx, host.x, repY, dsh.x + dsh.w, repY, LOC.host.c, 1.7);
+    if (mode !== 2) label(ctx, 'reply: tool calls or an answer', 423, repY - 8, '11.5px ' + SANS, INK, 'center');
+    lift('search');
+    arrow(ctx, dsh.x + dsh.w, 148, vend.x, 216, LOC.vendor.c, 1.7, [6, 5]);
+    if (mode === 0 || mode === 2) label(ctx, 'web search, with a DeepSeek key', 428, 238, '11.5px ' + SANS, INK2, 'center');
+    ctx.globalAlpha = 1;
+    if (mode === 2) {
+      label(ctx, "+ session log copy, on DeepSeek's API", 423, reqY + 18, '600 11px ' + SANS, LOC.vendor.dk, 'center');
+    }
+
+    // nodes
+    node(you, LOC.local, 'You', ['browser, CLI'], 'you');
+    node(dsh, LOC.local, 'dsh', ['agent loop, tools,', 'permissions'], 'dsh', true);
+    node(files, LOC.local, 'Your files and shell', ['code, AGENTS.md,', 'commands'], 'files');
+    node(hist, LOC.local, 'Session history', ['every message,', 'call, and result'], 'hist');
+    remote(host, LOC.host, 'MODEL HOST', ['DeepSeek, Fireworks,', 'Baseten, Modal, or', 'your own server'], 'host');
+    remote(vend, LOC.vendor, 'VENDOR CLOUD', ['DeepSeek search, sign-in'], 'vend');
+    remote(run, GRAY, 'CLOUD RUNNER', ['Codex and Claude Code', 'offer one. dsh does not', 'ship one.'], 'run', true);
+
+    // question-specific layer
+    if (mode === 0) {
+      const k = REDUCED ? 0.5 : (el / 1.8) % 1;
+      dot(dsh.x + dsh.w, reqY, host.x, reqY, k, LOC.host.c);
+      dot(host.x, repY, dsh.x + dsh.w, repY, (k + 0.5) % 1, LOC.host.c);
+      badge((downX + upX) / 2, 184, 1);
+      badge(512, reqY, 2);
+      badge(Z.x + Z.w, 330, 3);
+    } else if (mode === 1) {
+      // model asks, dsh opens, contents return, next request carries them
+      const seq = [
+        [host.x, repY, dsh.x + dsh.w, repY, LOC.host.c],
+        [downX, dsh.y + dsh.h, downX, files.y, LOC.local.c],
+        [upX, files.y, upX, dsh.y + dsh.h, LOC.local.c],
+        [dsh.x + dsh.w, reqY, host.x, reqY, LOC.host.c]
+      ];
+      const said = ['The model asks to read a file', 'dsh opens it on your machine', 'The contents come back to dsh', 'The next request carries them'];
+      const p = REDUCED ? 0 : Math.floor(el / 1.5) % 4;
+      const k = REDUCED ? 0.5 : Math.min(1, ((el % 1.5) / 1.1));
+      const q = seq[p];
+      const marks = [[514, repY], [downX, 184], [upX, 236], [514, reqY]];
+      box(ctx, 446, 196, 260, 138, 10, '#fff', 'rgba(0,0,0,0.14)', 1.2);
+      said.forEach((t, i) => {
+        const y = 228 + i * 29, act = i === p && !REDUCED;
+        letter(466, y - 4, i, act || REDUCED);
+        label(ctx, t, 484, y, (act ? '600 ' : '') + '12px ' + SANS, act || REDUCED ? INK : INK2);
+        letter(marks[i][0], marks[i][1], i, act || REDUCED);
+      });
+      dot(q[0], q[1], q[2], q[3], k, q[4]);
+    } else if (mode === 2) {
+      const k = REDUCED ? 0.6 : (el / 1.8) % 1;
+      dot(dsh.x + dsh.w, reqY, host.x, reqY, k, LOC.host.c);
+      dot(dsh.x + dsh.w, reqY, host.x, reqY, (k + 0.92) % 1, '#D9730D');
+      dot(dsh.x + dsh.w, 148, vend.x, 216, (k + 0.4) % 1, LOC.vendor.c);
+    } else {
+      tag(host, 'required', LOC.host);
+      tag(vend, 'optional', LOC.vendor);
+      tag(run, 'not in dsh', GRAY);
+    }
+    requestAnimationFrame(draw);
+  }
+  select(0);
+  draw();
+})();
+
+/* ============================================
+   FIGURE 2 - The process map
    ============================================ */
 (function() {
   const init = initCanvas('canvas-pieces');
@@ -1325,7 +1535,7 @@ function canvasPoint(canvas, e, w, h) {
 })();
 
 /* ============================================
-   FIGURE 2 - One recorded turn
+   FIGURE 3 - One recorded turn
    ============================================ */
 (function() {
   const init = initCanvas('canvas-turn');
@@ -1446,7 +1656,7 @@ function canvasPoint(canvas, e, w, h) {
 })();
 
 /* ============================================
-   FIGURE 3 - What one read returns
+   FIGURE 4 - What one read returns
    ============================================ */
 (function() {
   const init = initCanvas('canvas-read');
@@ -1565,7 +1775,7 @@ function canvasPoint(canvas, e, w, h) {
 })();
 
 /* ============================================
-   FIGURE 4 - The same turn, five routes
+   FIGURE 5 - The same turn, five routes
    ============================================ */
 (function() {
   const init = initCanvas('canvas-hosts');
@@ -1798,7 +2008,7 @@ function canvasPoint(canvas, e, w, h) {
 })();
 
 /* ============================================
-   FIGURE 5 - Where each job runs
+   FIGURE 6 - Where each job runs
    ============================================ */
 (function() {
   const init = initCanvas('canvas-place');
