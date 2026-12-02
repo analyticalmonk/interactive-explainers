@@ -497,7 +497,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <div class="overline">Interactive Explainer</div>
       <h1>DeepSeek Harness:<br>What Reads Your Code<br>and Where It Goes</h1>
       <p class="lead">
-        DeepSeek Harness (<code>dsh</code>) is an open-source coding agent you start with one
+        DeepSeek Harness (<code>dsh</code>) is an open-source agent harness you start with one
         <code>npx</code> command. This article follows your code through it: who decides which
         files to open, what leaves your machine on each request, and how that changes when the
         model runs on Fireworks, Baseten, or Modal instead of at DeepSeek.
@@ -508,10 +508,15 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
     <!-- INTRO -->
     <section>
       <p>
-        A model can only produce text. A <strong>harness</strong> is the program around it that
-        turns some of that text into actions, such as searching a folder, editing a file, or running
-        a test, and sends the results back so the model can continue. Claude Code and Codex are
-        harnesses. So is <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>,
+        A model takes in text and produces text. It remembers nothing between requests and can't
+        touch your files. A <strong>harness</strong> is the program around it that supplies the rest.
+        It builds the context for each request, keeps the session history, chooses which tools to
+        offer, runs the calls the model makes within the permissions you set, and repeats until the
+        task is done. The harness sets what the model can see and do. The model decides what to do
+        next.
+      </p>
+      <p>
+        Claude Code and Codex are harnesses. So is <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>,
         which DeepSeek publishes under the MIT license as a developer preview.
       </p>
       <p>
@@ -1040,8 +1045,8 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
           described here belong to 0.2.2-rc.5.</li>
       </ul>
       <p>
-        The harness is the part of a coding agent that touches your files, and it is easy to check.
-        Point it at a server you control and read what arrives.
+        The harness decides what the model sees and what leaves your machine, and both are easy to
+        check. Point it at a server you control and read what arrives.
       </p>
     </section>
 
