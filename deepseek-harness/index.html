@@ -1,0 +1,2361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DeepSeek Harness: What Reads Your Code and Where It Goes</title>
+<meta name="description" content="How DeepSeek Harness decides which files to read, what it sends to DeepSeek, Fireworks, Baseten, or Modal, and what runs on your machine versus a cloud, compared with Codex and Claude Code.">
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================
+   CSS CUSTOM PROPERTIES
+   ============================================ */
+:root {
+  --bg: #fff;
+  --bg-warm: #F5F7FD;
+  --bg-code: #F0F2FA;
+  --text: rgba(0, 0, 0, 0.82);
+  --text-secondary: rgba(0, 0, 0, 0.58);
+  --text-tertiary: rgba(0, 0, 0, 0.42);
+  --border: rgba(0, 0, 0, 0.08);
+  --border-light: rgba(0, 0, 0, 0.05);
+
+  /* DeepSeek blue */
+  --accent: #3D5AE0;
+  --accent-light: #EEF1FD;
+  --accent-border: #C3CDF8;
+  --accent-dark: #2A3FA8;
+  --link: #2F48BD;
+
+  /* Where something runs. Reused by every figure. */
+  --local: #008F6B;   --local-light: #E9F7F2;   --local-border: #A9DDCB;   --local-dark: #006B50;
+  --host: #3D5AE0;    --host-light: #EEF1FD;    --host-border: #C3CDF8;    --host-dark: #2A3FA8;
+  --vendor: #C9640A;  --vendor-light: #FDF3EA;  --vendor-border: #F3CDA6;  --vendor-dark: #93490A;
+  --stop: #B91C1C;    --stop-light: #FEF2F2;    --stop-border: #FECACA;
+
+  --font-serif: 'Crimson Pro', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+
+  --content-width: 720px;
+  --sidebar-width: 220px;
+}
+
+/* ============================================
+   RESET & BASE
+   ============================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  scroll-behavior: smooth;
+  font-size: 18px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 1.75;
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* ============================================
+   SITE HEADER
+   ============================================ */
+.site-header { border-bottom: 1px solid var(--border); padding: 16px 0; }
+
+.site-header-inner {
+  max-width: calc(var(--sidebar-width) + var(--content-width) + 6rem);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+}
+
+.site-title {
+  font-family: var(--font-sans);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  letter-spacing: -0.01em;
+}
+
+.site-nav a { font-size: 0.85rem; color: var(--text-secondary); text-decoration: none; }
+.site-nav a:hover { color: var(--text); }
+
+/* ============================================
+   LAYOUT
+   ============================================ */
+.page-wrapper {
+  display: flex;
+  max-width: calc(var(--sidebar-width) + var(--content-width) + 6rem);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.sidebar { width: var(--sidebar-width); flex-shrink: 0; padding-right: 2.5rem; }
+.sidebar-inner { position: sticky; top: 2rem; padding-top: 6rem; }
+
+.sidebar nav a {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  text-decoration: none;
+  padding: 0.35rem 0;
+  padding-left: 0.85rem;
+  border-left: 2px solid transparent;
+  transition: all 0.2s ease;
+  letter-spacing: 0.02em;
+}
+.sidebar nav a:hover { color: var(--text-secondary); }
+.sidebar nav a.active { color: var(--text); border-left-color: var(--accent); font-weight: 600; }
+.sidebar nav a.sub { padding-left: 1.6rem; font-size: 0.67rem; }
+
+.content { flex: 1; max-width: var(--content-width); min-width: 0; padding-bottom: 6rem; }
+
+/* ============================================
+   TYPOGRAPHY
+   ============================================ */
+h1 {
+  font-family: var(--font-serif);
+  font-size: 2.8rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-bottom: 1rem;
+  color: var(--text);
+}
+
+h2 {
+  font-family: var(--font-serif);
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 4.5rem;
+  margin-bottom: 1.25rem;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+}
+
+p { margin-bottom: 1.25rem; }
+.content ul, .content ol { margin: 0 0 1.25rem 1.3rem; }
+.content li { margin-bottom: 0.45rem; }
+
+.lead { font-size: 1.13rem; font-weight: 300; color: var(--text-secondary); line-height: 1.7; }
+
+.meta {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-light);
+}
+
+strong { font-weight: 600; }
+em { font-style: italic; }
+
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  background: var(--bg-code);
+  padding: 0.15em 0.4em;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
+.code-block {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.65;
+  padding: 1.1rem 1.4rem;
+  margin: 1.4rem 0;
+  background: #1E2338;
+  color: #E4E7F2;
+  border-radius: 6px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.code-block .key { color: #8FB4FF; }
+.code-block .str { color: #C3E88D; }
+.code-block .cm { color: #8089A8; }
+
+/* ============================================
+   HEADER
+   ============================================ */
+.article-header { padding-top: 5rem; margin-bottom: 3rem; }
+.article-header .overline {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  margin-bottom: 1rem;
+}
+
+/* ============================================
+   ANSWER CARDS
+   ============================================ */
+.answers { display: grid; gap: 0.9rem; margin: 1.8rem 0; }
+.answer {
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+}
+.answer .q {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 0.35rem;
+  line-height: 1.45;
+}
+.answer p { margin-bottom: 0.3rem; font-size: 0.98rem; line-height: 1.6; }
+.answer .go { font-family: var(--font-sans); font-size: 0.74rem; }
+
+/* ============================================
+   INTERACTIVE FIGURES
+   ============================================ */
+.figure {
+  margin: 2.5rem 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+.figure-canvas-wrap { position: relative; width: 100%; background: #fff; }
+.figure-canvas-wrap canvas { display: block; width: 100%; height: auto; }
+
+.figure-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem;
+  background: var(--bg-warm);
+  border-top: 1px solid var(--border-light);
+  flex-wrap: wrap;
+}
+.figure-controls.top { border-top: none; border-bottom: 1px solid var(--border-light); margin-top: 0.5rem; }
+
+.figure-detail {
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--text);
+  padding: 0.85rem 1rem;
+  border-top: 1px solid var(--border-light);
+  min-height: 5.6rem;
+}
+.figure-detail .t { font-weight: 600; display: block; margin-bottom: 0.2rem; }
+.figure-detail .s { display: block; margin-top: 0.35rem; color: var(--text-secondary); font-size: 0.75rem; }
+.figure-detail code { font-size: 0.74rem; }
+
+.figure-caption {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-light);
+  line-height: 1.55;
+}
+.figure-label {
+  font-family: var(--font-sans);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  padding: 0.6rem 1rem 0.2rem;
+}
+
+button.ctrl-btn {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+button.ctrl-btn:hover { border-color: var(--text-tertiary); }
+button.ctrl-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.ctrl-btn.active { background: var(--text); color: #fff; border-color: var(--text); }
+button.ctrl-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
+
+.ctrl-label {
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+.ctrl-separator { width: 1px; height: 1.2rem; background: rgba(0, 0, 0, 0.12); margin: 0 0.2rem; }
+.ctrl-slider { display: flex; align-items: center; gap: 0.6rem; flex: 1 1 260px; }
+.ctrl-slider input { flex: 1; min-width: 90px; accent-color: var(--accent); }
+.ctrl-slider .val {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  min-width: 3.2rem;
+  text-align: right;
+}
+
+.figure details { border-top: 1px solid var(--border-light); padding: 0.6rem 1rem; }
+.figure details summary {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+/* ============================================
+   CALLOUT, EPIGRAPH, TABLES
+   ============================================ */
+.callout {
+  margin: 2rem 0;
+  padding: 1.1rem 1.4rem;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-light);
+  border-radius: 0 6px 6px 0;
+  font-size: 0.96rem;
+}
+.callout p:last-child { margin-bottom: 0; }
+.callout.warn { border-left-color: var(--vendor); background: var(--vendor-light); }
+
+.epigraph {
+  margin: 2rem 0;
+  padding: 0.5rem 0 0.5rem 1.4rem;
+  border-left: 3px solid var(--accent-border);
+  font-style: italic;
+  color: var(--text-secondary);
+  font-size: 1.05rem;
+}
+.epigraph cite {
+  display: block;
+  margin-top: 0.5rem;
+  font-style: normal;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
+  letter-spacing: 0.03em;
+}
+
+.place {
+  font-family: var(--font-sans);
+  font-size: 0.78em;
+  font-weight: 600;
+  padding: 0.1em 0.5em;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.place.local { background: var(--local-light); color: var(--local-dark); }
+.place.host { background: var(--host-light); color: var(--host-dark); }
+.place.vendor { background: var(--vendor-light); color: var(--vendor-dark); }
+
+.table-wrap { overflow-x: auto; margin: 1.6rem 0; border: 1px solid var(--border); border-radius: 6px; }
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.data-table th {
+  text-align: left;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  background: var(--bg-warm);
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+}
+.data-table td { padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--border-light); vertical-align: top; }
+.data-table tr:last-child td { border-bottom: none; }
+.data-table td:first-child { font-weight: 600; }
+.data-table td.n, .data-table th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table.wide { min-width: 660px; }
+.data-table code { font-size: 0.7rem; overflow-wrap: normal; padding: 0.1em 0.3em; }
+
+/* ============================================
+   FOOTER
+   ============================================ */
+.article-footer {
+  margin-top: 4rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+  line-height: 1.7;
+}
+.article-footer a { color: var(--link); }
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+@media (max-width: 1060px) {
+  .sidebar { display: none; }
+  .content { margin: 0 auto; }
+  .page-wrapper { padding: 0 1.25rem; }
+}
+
+@media (max-width: 600px) {
+  html { font-size: 16px; }
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.4rem; }
+  .article-header { padding-top: 3rem; }
+  .figure-controls { gap: 0.4rem; }
+  .figure-canvas-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .figure-canvas-wrap canvas { min-width: 620px; }
+}
+
+/* ============================================
+   ANIMATIONS
+   ============================================ */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.article-header .overline { animation: slideInLeft 0.6s ease 0.1s both; }
+.article-header h1 { animation: fadeInUp 0.6s ease 0.2s both; }
+.article-header .lead { animation: fadeIn 0.8s ease 0.4s both; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .article-header .overline, .article-header h1, .article-header .lead { animation: none; }
+}
+</style>
+<script data-goatcounter="https://analyticalmonk.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="site-header-inner">
+    <a href="../" class="site-title">Interactive Explainers</a>
+    <nav class="site-nav">
+      <a href="https://github.com/analyticalmonk/interactive-explainers">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="page-wrapper">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-inner">
+      <nav id="toc">
+        <a href="#questions">Three Questions</a>
+        <a href="#system-demo" class="sub">The whole system</a>
+        <a href="#pieces">The Pieces on Your Machine</a>
+        <a href="#pieces-demo" class="sub">Inside dsh</a>
+        <a href="#turn">One Question, Start to Finish</a>
+        <a href="#turn-demo" class="sub">Recorded turn</a>
+        <a href="#reading">How It Decides What to Read</a>
+        <a href="#reading-demo" class="sub">Read limits</a>
+        <a href="#hosts">Swapping the Model Host</a>
+        <a href="#hosts-demo" class="sub">Same turn, five routes</a>
+        <a href="#placement">Local, Host, or Cloud</a>
+        <a href="#placement-demo" class="sub">Where each job runs</a>
+        <a href="#private">Before You Use Private Code</a>
+      </nav>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="content">
+
+    <header class="article-header" id="intro">
+      <div class="overline">Interactive Explainer</div>
+      <h1>DeepSeek Harness:<br>What Reads Your Code<br>and Where It Goes</h1>
+      <p class="lead">
+        DeepSeek Harness (<code>dsh</code>) is an open-source agent harness you start with one
+        <code>npx</code> command. This article follows your code through it: who decides which
+        files to open, what leaves your machine on each request, and how that changes when the
+        model runs on Fireworks, Baseten, or Modal instead of at DeepSeek.
+      </p>
+      <div class="meta">December 2026 &middot; 24 min read &middot; 6 figures</div>
+    </header>
+
+    <!-- INTRO -->
+    <section>
+      <p>
+        A model takes in text and produces text. It remembers nothing between requests and can't
+        touch your files. A <strong>harness</strong> is the program around it that supplies the rest.
+        It builds the context for each request, keeps the session history, chooses which tools to
+        offer, runs the calls the model makes within the permissions you set, and repeats until the
+        task is done. The harness sets what the model can see and do. The model decides what to do
+        next.
+      </p>
+      <p>
+        Claude Code and Codex are harnesses. So is <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>,
+        which DeepSeek publishes under the MIT license as a developer preview.
+        This article looks at it through three questions that come up when you let a harness work on
+        your own code.
+      </p>
+
+      <h2 id="questions">Three Questions</h2>
+      <p>
+        The questions come from where a harness sits, between your code and a model. Which files does
+        it open? Where do their contents go? How much of it runs on your machine? The next two
+        sections cover the parts of <code>dsh</code> and follow one complete run, and the three after
+        that take one question each. Figure 1 shows the whole system those sections zoom into.
+      </p>
+      <p>
+        Three colors mark location in every figure:
+        <span class="place local">your machine</span>,
+        <span class="place host">model host</span> (whoever runs inference), and
+        <span class="place vendor">vendor cloud</span> (other services from the harness maker,
+        such as search or sign-in).
+      </p>
+
+      <div class="figure" id="system-demo">
+        <div class="figure-label">Figure 1 - The whole system</div>
+        <div class="figure-controls top" id="system-controls"></div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-system" width="720" height="400" role="img" aria-label="System overview. On your machine: you, dsh, your files and shell, and the session history. Remote: a model host, vendor cloud services, and a cloud runner that dsh does not ship."></canvas>
+        </div>
+        <div class="figure-detail" id="system-detail" aria-live="polite"></div>
+        <div class="figure-caption">
+          Pick a question to see the part of the system it is about.
+        </div>
+      </div>
+
+      <p>Here are the same three questions with their short answers.</p>
+
+      <div class="answers">
+        <div class="answer">
+          <div class="q">1. How does dsh decide which files to read?</div>
+          <p>It doesn't. The model asks, one tool call at a time. <code>dsh</code> keeps no index
+            and no embeddings. It loads instruction files such as <code>AGENTS.md</code> by itself.
+            Other project files are opened by tools the model calls, usually <code>grep</code>,
+            <code>glob</code>, and <code>read</code>.</p>
+          <a class="go" href="#reading">Full answer: How It Decides What to Read</a>
+        </div>
+        <div class="answer">
+          <div class="q">2. If the model is on Fireworks, Baseten, or Modal, how does data flow?</div>
+          <p>Straight from your machine to that host. DeepSeek is not in that path, but a
+            web search by the model goes to DeepSeek if you have a DeepSeek key or sign-in. Requests also get smaller, because the part of
+            <code>dsh</code> that talks to DeepSeek's API adds a copy of your session log by default,
+            and the part for other providers doesn't.</p>
+          <a class="go" href="#hosts">Full answer: Swapping the Model Host</a>
+        </div>
+        <div class="answer">
+          <div class="q">3. What runs locally, and what needs a cloud client?</div>
+          <p>The loop, file access, shell, and session history all run on your machine. The only
+            required remote part is a model endpoint, and that can be your own server. Codex and
+            Claude Code are built the same way, then add hosted runs that <code>dsh</code>
+            doesn't ship.</p>
+          <a class="go" href="#placement">Full answer: Local, Host, or Cloud</a>
+        </div>
+      </div>
+
+      <p>
+        Because the source is open, these answers can be checked. For this article,
+        <code>dsh</code> 0.2.2-rc.5 (the <code>latest</code> release on npm) ran in a small test
+        project with made-up API keys, and every provider's address was pointed at a fake model server
+        on localhost. The byte counts below are the sizes of the requests that server received. No
+        provider was contacted, so they show what <code>dsh</code> sends and nothing about how a
+        provider responds. Other claims come from the source code or vendor docs, linked in the text
+        or in the references.
+      </p>
+    </section>
+
+    <!-- PIECES -->
+    <section>
+      <h2 id="pieces">The Pieces on Your Machine</h2>
+      <p>
+        Running <code>npx @deepseek-ai/dsh web</code> starts a Node process that serves a web page
+        at <code>127.0.0.1:3080</code>. The browser tab is a client and the Node process is the
+        server, but both are on your machine. Nothing about that split involves a cloud. The same
+        process also runs without a page, as a one-shot command (<code>headless</code>) or behind
+        a TypeScript or Python SDK. Figure 2 opens up that process.
+      </p>
+
+      <div class="figure" id="pieces-demo">
+        <div class="figure-label">Figure 2 - Inside dsh</div>
+        <div class="figure-controls top" id="pieces-controls"></div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-pieces" width="720" height="360" role="img" aria-label="Diagram of one step inside dsh. Prompt assembly and the session log feed the agent loop. The loop exchanges a request and reply with the model host, passes tool calls to tools, and tool results go to the session log."></canvas>
+        </div>
+        <div class="figure-detail" id="pieces-detail" aria-live="polite"></div>
+        <div class="figure-caption">
+          The numbers are the order of events in one step. Pick one to see its part of the diagram.
+        </div>
+      </div>
+
+      <h3>Session log, steps, and turns</h3>
+      <p>
+        A <strong>step</strong> is one model request plus the tools it calls. A <strong>turn</strong>
+        is the run of steps that answers one of your messages. Everything that happens is appended
+        to a <strong>session log</strong>, and the history sent to the model is computed from that
+        log. The project holds itself to a strict rule here:
+      </p>
+
+      <div class="epigraph">
+        Model-visible means logged. Every model request must be reconstructable from the log.
+        <cite>DeepSeek Harness, docs/architecture.md</cite>
+      </div>
+
+      <p>
+        That rule is why resume, fork, and replay work. It also means the log holds everything the
+        model saw, including file contents and command output, which matters once we look at
+        where the log goes.
+      </p>
+
+      <h3>Tools and permissions</h3>
+      <p>
+        A model can't open a file or run a command itself. It can only reply. So the request
+        in each step carries a list of <strong>tools</strong>, which are actions <code>dsh</code> can run for it,
+        such as <code>read</code>, <code>grep</code>, <code>write</code>, and <code>bash</code>. To
+        use one, the model replies with the tool's name and its inputs. That reply is a
+        <strong>tool call</strong>:
+      </p>
+      <code class="code-block">{
+  <span class="key">"name"</span>: <span class="str">"read"</span>,
+  <span class="key">"input"</span>: { <span class="key">"file_path"</span>: <span class="str">"src/pricing/discount.js"</span> }
+}</code>
+      <p>
+        <code>dsh</code> runs the tool and puts the result in the next request. These are stages 3
+        and 4 in Figure 2. Since every action passes through <code>dsh</code>, it can refuse one.
+      </p>
+      <p>
+        Two settings decide what it refuses. The <strong>sandbox mode</strong> limits which files a
+        tool can change: none (<code>read-only</code>), those in your project and temporary folders (<code>workspace-write</code>), or any
+        (<code>danger-full-access</code>). The <strong>approval policy</strong> covers a call that
+        needs more than the sandbox mode allows. With <code>ask</code>, you get to approve or reject
+        it. With <code>never</code>, it is rejected without asking you. New sessions start with
+        <code>workspace-write</code> and <code>ask</code>.
+      </p>
+
+      <h3 id="plugins">How a plugin works</h3>
+      <p>
+        The four boxes inside <code>dsh</code> in Figure 2 are each a
+        <strong>plugin</strong>. The <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/architecture.md">architecture document</a>
+        says every part of the product is one. A plugin is a package of code with a setup function, usually called
+        <code>apply</code>. (Some core plugins, such as <code>tools</code>, use a class constructor
+        instead.) When <code>dsh</code> loads the plugin, it runs that function and passes in an
+        object, <code>ctx</code>, that connects the plugin to the others. Through <code>ctx</code>, a plugin can do three things:
+      </p>
+      <ul>
+        <li><strong>Provide something others use.</strong> The <code>tools</code> plugin provides the
+          tool list, which other plugins reach as <code>ctx.tools</code>.</li>
+        <li><strong>Add to what another plugin provides.</strong> The <code>tool-fs</code> plugin
+          adds file tools such as <code>read</code>, <code>write</code>, and <code>edit</code> by calling
+          <code>ctx.tools.register</code>.</li>
+        <li><strong>Respond to an event.</strong> As <code>dsh</code> works, it announces events such
+          as "a step is about to start" or "a tool has returned". With <code>ctx.on</code>, a plugin
+          registers a function to run each time one happens.</li>
+      </ul>
+      <p>
+        Events are how something can happen without the model asking for it. A tool runs because the
+        model called it. A function registered for an event runs because <code>dsh</code> reached
+        that point. The <code>agent-instructions</code> plugin works this way. It loads
+        <code>AGENTS.md</code> files, which hold instructions for agents, mainly through two events:
+      </p>
+      <code class="code-block"><span class="cm">// simplified from agent-instructions</span>
+<span class="key">export function</span> apply(ctx, config) {
+
+  <span class="cm">// before each step</span>
+  ctx.on(<span class="str">'agent/pre-step'</span>, (step, next) =&gt; {
+    <span class="cm">// read AGENTS.md files not sent yet</span>
+    <span class="cm">// add them to this step as a message</span>
+  })
+
+  <span class="cm">// after each tool call</span>
+  ctx.on(<span class="str">'tools/result'</span>, (call, result) =&gt; {
+    <span class="cm">// after a read, write, or edit, note the</span>
+    <span class="cm">// file. When the step ends, check its</span>
+    <span class="cm">// folder for AGENTS.md</span>
+  })
+}</code>
+      <p>In order, this is what happens:</p>
+      <ol>
+        <li><strong>The plugin loads.</strong> <code>apply</code> registers the two functions. No
+          instruction file has been read yet.</li>
+        <li><strong>You ask a question.</strong> Before the first step, the agent loop announces
+          <code>agent/pre-step</code> and waits. The first function reads the
+          <code>AGENTS.md</code> files from disk and hands back a message with their contents. The
+          loop writes that message to the session log, so it is part of the first request.</li>
+        <li><strong>The model calls <code>read</code>.</strong> When the tool returns,
+          <code>tools/result</code> is announced, and the second function notes which file was read.
+          When the step ends, the plugin checks that file's folder. If there is an
+          <code>AGENTS.md</code> the model hasn't seen, it is queued for the next step.</li>
+      </ol>
+      <p>
+        The loop doesn't know which plugins are listening, so one can be removed without touching the
+        rest. In a test run with <code>agent-instructions</code> turned off, no
+        <code>AGENTS.md</code> was sent and nothing else in the requests changed. Other plugins
+        that come up in this article connect in the same ways:
+      </p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <tr><th>Plugin</th><th>What it does</th><th>How it connects</th></tr>
+          <tr><td><code>tool-fs</code></td><td>Adds file tools such as <code>read</code>, <code>write</code>, and <code>edit</code></td><td>Adds to the tool list</td></tr>
+          <tr><td><code>llm-pi-ai</code></td><td>Sends requests to hosts such as Fireworks</td><td>Adds to the model adapters</td></tr>
+          <tr><td><code>session-log-deepseek</code></td><td>Copies the session log into requests to DeepSeek</td><td>Adds a field to those requests</td></tr>
+          <tr><td><code>session-title</code></td><td>Sets the session's title, which a second plugin, <code>session-title-llm</code>, asks the model for</td><td>Event: your message was logged</td></tr>
+          <tr><td><code>compaction-basic</code></td><td>Summarizes old history when it gets too long</td><td>Event: a step is about to start</td></tr>
+        </table>
+      </div>
+
+      <h3>Profiles and presets</h3>
+      <p>
+        The framework that loads plugins and passes events between them is called
+        <a href="https://github.com/cordiverse/cordis">Cordis</a>. It needs to be told which plugins
+        to load and with what settings. That is a list, written in YAML.
+      </p>
+      <p>
+        A <strong>profile</strong> is a named version of the list, one for each way of running
+        <code>dsh</code>: <code>web</code> for the browser app, <code>headless</code> for the
+        one-shot command, <code>sdk</code> and <code>acp</code> for other programs to drive it. The
+        <code>web</code> and <code>headless</code> lists start from the same 99 entries. Then
+        <code>web</code> adds 103 for the browser app, and <code>headless</code> adds 2. The
+        <code>--dump-config</code> flag prints a profile's list without starting anything. Here are
+        4 of the 202 entries in <code>web</code>, with comments added:
+      </p>
+      <code class="code-block">$ dsh --profile web --dump-config
+
+<span class="cm"># the session log</span>
+- <span class="key">id</span>: session
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session'</span>
+
+<span class="cm"># copies that log into requests to DeepSeek</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session-log-deepseek'</span>
+
+<span class="cm"># which model to start with</span>
+- <span class="key">id</span>: agent-default-model
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-agent-default-model'</span>
+  <span class="key">config</span>:
+    <span class="key">provider</span>: <span class="str">deepseek-official</span>
+    <span class="key">model</span>: <span class="str">deepseek-flash</span>
+
+<span class="cm"># calls DeepSeek's API with your key</span>
+- <span class="key">id</span>: llm-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-llm-deepseek-api-key'</span></code>
+      <p>
+        Each entry is one plugin. <code>name</code> is the package to load, <code>config</code> holds
+        the settings passed to its setup function, and <code>id</code> is the label you use to
+        change the entry. Entries can load in any order, because each plugin declares what it needs and
+        Cordis waits until that is available. You don't
+        edit this list directly. Your changes go in a separate patch file for that profile, and
+        <code>dsh</code> applies them on top. For example, this turns off the session log copy:
+      </p>
+      <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">config</span>:
+    <span class="key">enabled</span>: <span class="str">false</span>
+
+<span class="cm"># the entry that --dump-config prints afterwards</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-session-log-deepseek'</span>
+  <span class="key">config</span>:
+    <span class="key">enabled</span>: <span class="str">false</span></code>
+      <p>
+        An edit replaces the entry's whole <code>config</code>, so include any settings you want to
+        keep. <a href="#hosts">Swapping the Model Host</a> uses the same file to add Fireworks,
+        Baseten, and Modal.
+      </p>
+      <p>
+        In the web profile, a <strong>preset</strong> picks what one agent can do. It is a second,
+        shorter list of plugins that load for that agent only. The default, <code>standard</code>,
+        has the usual tool set. <code>minimal</code> leaves out the text search, read, and edit tools and
+        gives the model a shell. It also leaves out <code>agent-instructions</code>, so
+        <code>AGENTS.md</code> isn't loaded. The same harness can behave quite differently from
+        session to session.
+      </p>
+
+      <h3>Routes and adapters</h3>
+      <p>
+        A <strong>route</strong> is a provider name plus a model, such as
+        <code>deepseek-official</code> with <code>deepseek-flash</code>. An <strong>adapter</strong>
+        turns a step into an HTTP request for that route. <code>dsh</code> has two kinds: its own
+        DeepSeek adapter, and one backed by
+        <a href="https://github.com/earendil-works/pi">pi-ai</a>, the provider library from the
+        <a href="../pi-agent/">pi agent</a>, for every other route. DeepSeek is also one of the
+        providers pi-ai knows, so its API can be reached through either one. Which of the two handles
+        your request decides most of what leaves your machine.
+      </p>
+    </section>
+
+    <!-- TURN -->
+    <section>
+      <h2 id="turn">One Question, Start to Finish</h2>
+      <p>
+        The test project had four small files: two JavaScript files and two <code>AGENTS.md</code>
+        files. The one at the root said to use tabs and run
+        <code>npm test</code> before finishing. The one in <code>src/pricing/</code> said "Never
+        round inside this folder." The question was "Where is the discount logic?" The fake model
+        was scripted to search first, then open one file, then answer, which is how a real model
+        usually handles a question like this.
+      </p>
+
+      <div class="figure" id="turn-demo">
+        <div class="figure-label">Figure 3 - One recorded turn</div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-turn" width="720" height="480" role="img" aria-label="Sequence diagram of one recorded turn across four lanes: you, the dsh process, disk and shell, and the model host, with a session log strip below."></canvas>
+        </div>
+        <div class="figure-controls">
+          <button class="ctrl-btn" id="turn-prev">Back</button>
+          <button class="ctrl-btn primary" id="turn-next">Next</button>
+          <button class="ctrl-btn" id="turn-play">Play all</button>
+          <span class="ctrl-separator"></span>
+          <span class="ctrl-label" id="turn-count"></span>
+        </div>
+        <div class="figure-detail" id="turn-detail" aria-live="polite"></div>
+        <div class="figure-caption">
+          Request sizes are from the capture on a custom third-party route, with the headless profile. Event counts are from the
+          session log file that run left on disk.
+        </div>
+      </div>
+
+      <h3>What left, and when</h3>
+      <p>Four requests left the machine, in this order:</p>
+      <ul>
+        <li><strong>Request 1, 24.9&nbsp;KB</strong>
+          <ul>
+            <li>Sent: the system prompt, the question, the root <code>AGENTS.md</code>, the working
+              directory path, the sandbox policy, and 23 tool definitions. The tool definitions are
+              20.5&nbsp;KB of it.</li>
+            <li>Not sent: source code, a file listing, or git status.</li>
+          </ul>
+        </li>
+        <li><strong>Title request, 0.8&nbsp;KB</strong>
+          <ul>
+            <li>Sent: your first message and a short instruction, asking the same model for a session
+              title.</li>
+            <li>Not sent: anything from the project.</li>
+          </ul>
+        </li>
+        <li><strong>Request 2, 25.6&nbsp;KB</strong>
+          <ul>
+            <li>Added to request 1: the model's <code>grep</code> and <code>glob</code> calls and
+              their results.</li>
+            <li>This is the first source code to leave. A <code>grep</code> result includes the
+              matching lines, so three lines of code were sent before any file was opened.</li>
+          </ul>
+        </li>
+        <li><strong>Request 3, 26.5&nbsp;KB</strong>
+          <ul>
+            <li>Added to request 2: the model's <code>read</code> call, all of
+              <code>discount.js</code>, and <code>src/pricing/AGENTS.md</code>.</li>
+          </ul>
+        </li>
+      </ul>
+      <p>
+        The model never asked for <code>src/pricing/AGENTS.md</code>. <code>dsh</code> added it
+        because the model had just read something in its folder, with a note that the instructions
+        apply to work under <code>src/pricing</code> and take precedence over broader ones. It made
+        no difference to this question, but if you next asked for a change to the discount, the model
+        would already know not to round.
+      </p>
+      <p>
+        These sizes are from the one-shot <code>headless</code> command. The same question asked in the
+        web app sent more. Its first request was 41.5&nbsp;KB and had 31 tools, and it also carried the
+        local time and time zone, a list of available skills, the folder <code>dsh</code> is installed
+        in, and the address of the web page.
+      </p>
+
+      <h3>How a result gets into the next request</h3>
+      <p>
+        Two parts of <code>dsh</code> build each request. Prompt assembly supplies the system prompt
+        and the list of tools. The session log supplies the messages. A tool feeds both, in different
+        ways: its definition goes to prompt assembly, and its results go to the log.
+      </p>
+      <p>
+        So when <code>grep</code> returned in the recorded turn, prompt assembly wasn't involved. The
+        result was written to the log, and the loop started another step because the model still had
+        to see it. The messages read back from the log now ended with the model's call and its
+        result. In the captures from the DeepSeek, Fireworks, and custom routes, the system prompt
+        and tool list were identical in all three steps, and each step's messages were the previous
+        ones with new ones added at the end. An unchanged beginning also lets a host reuse cached
+        work.
+      </p>
+      <p>
+        A plugin can also add a message of its own. That is how <code>src/pricing/AGENTS.md</code>
+        arrived in the third request. <code>agent-instructions</code> saw that <code>read</code> had
+        returned and queued the file for the next step, where it was recorded as a message separate
+        from the <code>read</code> result.
+      </p>
+
+      <h3>Every step resends the history</h3>
+      <p>
+        The API is stateless, so each step sends the whole history again, rebuilt from the local
+        log. That is why the requests in Figure 3 grow from 24.9 to 26.5&nbsp;KB. When the history
+        nears the model's limit, at 80% of the context window at the latest, a plugin asks the model the
+        session last used to <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/compaction/compaction-basic/README.md">summarize
+        the older part</a> and keeps the newest messages as they were, up to about 16% of the window.
+      </p>
+    </section>
+
+    <!-- READING -->
+    <section>
+      <h2 id="reading">How It Decides What to Read</h2>
+      <p>
+        There is no retrieval system to describe. A search of the source tree finds no embedding
+        model, no vector index, and no repository map. The model decides, and the harness shapes
+        that decision in four ways: what it loads up front, which tools it offers, what it tells the
+        model about them, and how much each call may return.
+      </p>
+
+      <h3>What loads before the model speaks</h3>
+      <p>
+        The <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/context/agent-instructions/README.md"><code>agent-instructions</code></a>
+        plugin reads files before the model has asked for any, because it runs when a step is about to
+        start (<a href="#plugins">How a plugin works</a>). It finds the project root by walking up to the nearest
+        <code>.git</code>, then loads the <code>AGENTS.md</code> and <code>CLAUDE.md</code> files,
+        and their <code>.local.md</code> versions, from there down to your working directory. Without a
+        <code>.git</code> it looks only in the working directory. A personal <code>AGENTS.md</code> in
+        <code>~/.dsh</code> or <code>~/.agents</code> loads first. The project files and the personal files each get a 64&nbsp;KiB
+        budget, and when a group is over budget the broadest files are dropped first. Instruction
+        files in deeper folders load only after the model uses <code>read</code>,
+        <code>write</code>, or <code>edit</code> on something in or below that folder, as in Figure 3.
+        A <code>grep</code> match there doesn't count, and neither does a <code>bash</code> command.
+      </p>
+      <p>
+        Two things look like file loading and are not. Typing <code>@src/app.ts</code> in the web UI
+        completes a path, and the docs are explicit that choosing one "never reads or attaches file
+        contents". Skills work in a similar way: the model sees their names and descriptions, and a
+        skill's body loads only when it asks for it or you type <code>/</code> and the skill's name.
+      </p>
+
+      <h3>Search first, then read</h3>
+      <p>
+        The default prompt tells the model to use <code>glob</code> to find files by name,
+        <code>grep</code> to search contents, and <code>read</code> to open a match. It also says not
+        to do these jobs with shell commands such as <code>find</code>, <code>rg</code>, or
+        <code>cat</code>, which the model could run through the <code>bash</code> tool.
+      </p>
+      <p>
+        These are instructions to the model and nothing enforces them. A plugin that would require
+        reading a file before editing it exists, and the shipped configuration
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/bundle/base/cordis.patch.yml">lists
+        it as disabled</a>.
+      </p>
+      <p>
+        Some of the names match shell commands, but only <code>bash</code> uses a shell. In a run
+        that called all four tools, a system call trace showed what each one started:
+      </p>
+      <ul>
+        <li><code>read</code> started nothing. The <code>dsh</code> process opened the file itself.</li>
+        <li><code>grep</code> and <code>glob</code> each started a copy of ripgrep that ships with
+          <code>dsh</code>. The model fills in inputs such as the pattern and the path, and
+          <code>dsh</code> sets the rest of the command.</li>
+        <li><code>bash</code> started a shell inside the sandbox, and the shell ran the command the
+          model wrote.</li>
+      </ul>
+      <p>
+        <code>glob</code> lists hidden and git-ignored files and skips version control folders.
+        A plain <code>grep</code> leaves hidden and git-ignored files out, which is ripgrep's default. (The
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/fs/tool-fs-search/README.md">package
+        README</a> says both tools include them, but only <code>glob</code> passes the flags that do
+        so.) That doesn't protect a secret in an ignored <code>.env</code> file. In a test run,
+        <code>glob</code> listed the file, <code>read</code> opened it, and <code>grep</code> searched
+        it when given its path or the filter <code>*</code>.
+      </p>
+
+      <h3>How much one call returns</h3>
+      <p>
+        <code>read</code> returns up to 2,000 lines or 51,200 bytes of file text, whichever comes first,
+        and cuts any line at 2,000 characters. The result ends with a note telling the model where to
+        continue. Try a few file shapes.
+      </p>
+
+      <div class="figure" id="reading-demo">
+        <div class="figure-label">Figure 4 - What one read returns</div>
+        <div class="figure-controls top">
+          <button class="ctrl-btn read-preset active" data-l="300" data-c="40">Source file</button>
+          <button class="ctrl-btn read-preset" data-l="5000" data-c="9">Short lines</button>
+          <button class="ctrl-btn read-preset" data-l="5000" data-c="98">Log file</button>
+          <button class="ctrl-btn read-preset" data-l="2" data-c="6000">Minified bundle</button>
+        </div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-read" width="720" height="340" role="img" aria-label="Diagram of a file split into pages by the read tool, with gauges for the line, byte, and line-length limits."></canvas>
+        </div>
+        <div class="figure-controls">
+          <label class="ctrl-slider"><span class="ctrl-label">Lines in file</span>
+            <input type="range" id="read-lines" min="0" max="100" step="1"><span class="val" id="read-lines-val"></span></label>
+          <label class="ctrl-slider"><span class="ctrl-label">Characters per line</span>
+            <input type="range" id="read-chars" min="0" max="100" step="1"><span class="val" id="read-chars-val"></span></label>
+        </div>
+        <div class="figure-caption">
+          Computed with the same rules as <code>read-render.ts</code>, assuming one byte per
+          character. All four presets were also run through the real tool, and the note at the end
+          matched each time.
+        </div>
+      </div>
+
+      <p>
+        The last preset shows a blind spot. Paging works by line, so anything past character 2,000 on
+        a single line can never be reached with <code>read</code>. The model has to fall back to the
+        shell.
+      </p>
+      <p>
+        Other tools have their own limits. <code>grep</code> shows 250 matches and <code>glob</code>
+        shows 100 paths, oldest first, so a long list leaves out the most recently changed files.
+        Anything else over about 12,500 tokens is cut to its beginning and end. Shell output has an
+        earlier limit: past 64,000 bytes, such as in a long test run, only the end is kept. In each case the full output is saved to a file on your
+        disk and the model is told the path, so it can search the saved copy with another tool call.
+        Nothing over the limit is sent unless the model goes back for it.
+      </p>
+
+      <h3>What is it allowed to open?</h3>
+      <p>
+        Almost anything you can. The sandbox modes cover file changes, and reading is left alone. In a test
+        run, <code>read</code> opened <code>/etc/hostname</code>, well outside the project,
+        with no prompt. A shell command reached a server over the network. Writing outside the
+        project failed from both the shell and the <code>write</code> tool. The
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/subsystems/sandbox.md">sandbox
+        documentation</a> says the same thing: network access is "outside this vocabulary".
+      </p>
+
+      <div class="callout warn">
+        <p>
+          <strong>Put together:</strong> in <code>workspace-write</code> mode, the model can read
+          any file you can, including <code>~/.ssh</code>, and can use the network from a shell
+          command, without asking. The
+          project's own <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/SAFETY.md">safety
+          notice</a> recommends a disposable VM or container.
+        </p>
+      </div>
+    </section>
+
+    <!-- HOSTS -->
+    <section>
+      <h2 id="hosts">Swapping the Model Host</h2>
+      <p>
+        DeepSeek's models are available from several companies, and <code>dsh</code> is not tied to
+        DeepSeek's API or even to DeepSeek's models. To see what changes, <code>dsh</code> was configured for
+        each route with a made-up key, and the same question was asked with the provider's address
+        replaced by the fake server. No Fireworks, Baseten, or Modal account was involved. Figure 5 shows
+        the size and contents of each request <code>dsh</code> built.
+      </p>
+
+      <div class="figure" id="hosts-demo">
+        <div class="figure-label">Figure 5 - The same turn, five routes</div>
+        <div class="figure-controls top" id="hosts-routes"></div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-hosts" width="720" height="470" role="img" aria-label="Flow from your machine to the selected model host, with stacked bars showing the size and contents of the four requests in the recorded turn. The same numbers are in the table below."></canvas>
+        </div>
+        <div class="figure-controls" id="hosts-options"></div>
+        <div class="figure-detail" id="hosts-detail" aria-live="polite"></div>
+        <details>
+          <summary>Show the numbers as a table</summary>
+          <div class="table-wrap"><table class="data-table" id="hosts-table"></table></div>
+        </details>
+        <div class="figure-caption">
+          Content-Length of each request a local fake server received, dsh 0.2.2-rc.5, headless
+          profile. The first and last routes share one capture, because pointing the DeepSeek adapter
+          at another address is how its requests were recorded. With DeepSeek's real address,
+          <code>dsh</code> also fetches DeepSeek's model list. Session logs grow with file contents and output, so real sessions will
+          be larger.
+        </div>
+      </div>
+
+      <h3>Two adapters, two data flows</h3>
+      <p>
+        On the DeepSeek route, 70&nbsp;KB of the 171&nbsp;KB sent during that turn was a field called
+        <code>dsh_session_log</code>. The model never sees it, because it sits outside the messages
+        and tool definitions. It is a copy of the session log, sent in pieces as the log grows. The
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/deepseek-llm-api-wire-extensions.md">wire
+        reference</a> says it may include the working directory, system prompts, your messages, tool
+        arguments and results, and output from failed attempts. A second field,
+        <code>dsh_plugin_packages</code>, lists the plugins you have active.
+      </p>
+      <p>
+        Both are on by default. The web UI has a switch under Settings, General,
+        "Upload Session Log when using the official model API", described as "Help improve DeepSeek
+        models and products." Your <code>cordis.patch.yml</code> can turn
+        off both:
+      </p>
+      <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
+- <span class="key">id</span>: session-log-deepseek
+  <span class="key">config</span>:
+    <span class="key">enabled</span>: <span class="str">false</span>          <span class="cm"># test turn: 171 KB to 101 KB</span>
+- <span class="key">id</span>: plugin-package-inventory-deepseek
+  <span class="key">disabled</span>: <span class="str">true</span>           <span class="cm"># then to 78 KB</span></code>
+      <p>
+        Much of that log repeats what the request already carries as model input, since DeepSeek's
+        API has to see your prompt to answer it. The additions are the parts outside the model's
+        view and the fact that it arrives as a structured record of the whole session.
+      </p>
+      <p>
+        On pi-ai routes neither field exists. The adapter doesn't implement them, and the captures show
+        none. That includes pi-ai's own <code>deepseek</code> provider, so the adapter decides this and
+        not the destination. What remains is an ordinary chat request with a
+        <code>deepseek-harness</code> user agent, plus, on the Fireworks and Baseten routes, a
+        session ID that lets the host send related requests to the same server. A system call trace
+        of a full turn on the custom route, with telemetry left at its default, showed connections to
+        the model server and nowhere else, both in the headless command and in the web app.
+      </p>
+
+      <h3>Fireworks, Baseten, and Modal</h3>
+      <p>
+        Fireworks and Baseten are two of more than 40 built-in providers, so an API key is enough. Modal isn't
+        in the list. There you run your own model server, for example vLLM, and add it as a custom
+        route.
+      </p>
+
+      <div class="table-wrap">
+        <table class="data-table wide">
+          <tr><th>Host</th><th>Setup in dsh</th><th>API used for DeepSeek models</th><th>What the host says about storing requests</th></tr>
+          <tr><td>Fireworks</td><td>Built in, <code>FIREWORKS_API_KEY</code></td><td>Anthropic Messages</td><td><a href="https://docs.fireworks.ai/guides/security_compliance/data_handling">Not logged or stored</a> for open models unless you opt in. Kept in memory for the request and briefly for prompt caching.</td></tr>
+          <tr><td>Baseten</td><td>Built in, <code>BASETEN_API_KEY</code></td><td>OpenAI Chat Completions</td><td>Model APIs follow a <a href="https://www.baseten.co/security-practices/">zero data retention</a> posture.</td></tr>
+          <tr><td>Modal</td><td>Custom route: base URL, API type, model IDs, key</td><td>Whatever your server speaks</td><td>Depends on how you deploy. Servers and Endpoints: <a href="https://modal.com/docs/guide/security">not stored</a>. Functions and Web Functions: up to 7 days.</td></tr>
+        </table>
+      </div>
+
+      <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
+- <span class="key">id</span>: llm-pi-ai
+  <span class="key">config</span>:
+    <span class="key">providers</span>:
+      <span class="key">fireworks</span>:
+        <span class="key">apiKeyEnv</span>: <span class="str">FIREWORKS_API_KEY</span>
+      <span class="key">baseten</span>:
+        <span class="key">apiKeyEnv</span>: <span class="str">BASETEN_API_KEY</span>
+      <span class="key">my-modal</span>:
+        <span class="key">apiKeyEnv</span>: <span class="str">MODAL_VLLM_KEY</span>
+        <span class="key">api</span>: <span class="str">openai-completions</span>
+        <span class="key">baseURL</span>: <span class="str">https://your-app.example/v1</span>
+        <span class="key">models</span>:
+          - <span class="key">id</span>: <span class="str">deepseek-v4-flash</span></code>
+
+      <p>
+        Two practical notes. An unrecognized endpoint is addressed as if it were OpenAI, and many
+        servers reject something in that shape, so the
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/user/guide/providers.md">provider
+        guide</a> documents <code>compat</code> switches such as <code>maxTokensField</code> and
+        <code>thinkingFormat: deepseek</code>. And Modal's
+        <a href="https://modal.com/docs/examples/llm_inference">vLLM example</a> deploys an endpoint
+        that anyone with the URL can call, so add authentication before sending it private code.
+      </p>
+
+      <h3>The base URL trap</h3>
+      <p>
+        There are two ways to point <code>dsh</code> at another host, and they don't send the same
+        data. Adding a provider uses the pi-ai adapter. Setting <code>DEEPSEEK_BASE_URL</code> keeps
+        the DeepSeek adapter and changes only the address, so the session log copy and package list
+        go to the new host. Select "DeepSeek adapter, other URL" in <a href="#hosts-demo">Figure 5</a> to see it. The wire
+        reference states this directly: a gateway chosen through <code>baseURL</code> "receives the
+        same values as the official endpoint".
+      </p>
+
+      <h3>Web search still goes to DeepSeek</h3>
+      <p>
+        Search is separate from inference. On a DeepSeek route, <code>web_search</code> runs as a
+        second model call at DeepSeek. On any other route, it calls DeepSeek's Search API. With a
+        Modal-style model route and a DeepSeek key present, the test run sent this:
+      </p>
+      <code class="code-block">POST &lt;DeepSeek API origin&gt;/v1/tools/search
+{ <span class="key">"query"</span>: <span class="str">"half-even rounding"</span>, <span class="key">"count"</span>: 10, <span class="key">"need_content"</span>: false,
+  <span class="key">"ori_question"</span>: <span class="str">"How should I round prices in the cart?"</span> }</code>
+      <p>
+        The query came from the model. The <code>ori_question</code> field is the user's own prompt,
+        cut to 128 characters, and <code>sendOriginalQuestion: false</code> removes it. Without any
+        DeepSeek credential, <code>dsh</code> leaves <code>web_search</code> out of the tool list, so
+        a setup with only a Fireworks key has no reason to contact DeepSeek during a turn. Outside a turn, two other things do. Submitting feedback
+        uploads the session up to that point, and if you sign in to a DeepSeek account, the web app
+        checks it for notifications. By default
+        <code>web_fetch</code> downloads pages directly from your machine.
+      </p>
+    </section>
+
+    <!-- PLACEMENT -->
+    <section>
+      <h2 id="placement">Local, Host, or Cloud</h2>
+      <p>
+        It helps to split a coding agent into jobs and ask where each one runs. Codex and Claude Code
+        make good comparisons because they solve the same problem with more hosted services around
+        them. Switch the harness, then switch who hosts the model.
+      </p>
+
+      <div class="figure" id="placement-demo">
+        <div class="figure-label">Figure 6 - Where each job runs</div>
+        <div class="figure-controls top">
+          <span class="ctrl-label">Harness</span>
+          <button class="ctrl-btn place-h active" data-h="dsh">dsh</button>
+          <button class="ctrl-btn place-h" data-h="codex">Codex CLI</button>
+          <button class="ctrl-btn place-h" data-h="claude">Claude Code</button>
+          <span class="ctrl-separator"></span>
+          <span class="ctrl-label">Model</span>
+          <button class="ctrl-btn place-m active" data-m="first">Vendor's own API</button>
+          <button class="ctrl-btn place-m" data-m="third">Third-party host</button>
+        </div>
+        <div class="figure-canvas-wrap">
+          <canvas id="canvas-place" width="720" height="456" role="img" aria-label="Grid of ten jobs by location: your machine, model host, vendor cloud. Chips move as you change harness and model host."></canvas>
+        </div>
+        <div class="figure-detail" id="place-detail" aria-live="polite"></div>
+        <div class="figure-caption">
+          Select a row for details. Solid chips show where a job runs by default, dashed chips are
+          optional or conditional, and gray chips are off or not available. The third-party setting means
+          any built-in or custom route for dsh, a custom Responses API provider for Codex, and
+          Bedrock, Google Cloud, or Foundry for Claude Code.
+        </div>
+      </div>
+
+      <h3>Four reasons to need something remote</h3>
+      <ol>
+        <li><strong>Inference.</strong> Something has to run the model. It can be a vendor, a host
+          like Fireworks, or a machine you own. The captures in this article used a server on
+          localhost and needed no cloud at all.</li>
+        <li><strong>Hosted tools.</strong> Web search is the main one. In all three harnesses it
+          runs on the vendor's or model host's servers.</li>
+        <li><strong>An account.</strong> Signing in pays for usage. <code>dsh</code> needs an API key
+          or an optional DeepSeek sign-in, and a third-party key alone is enough to work.</li>
+        <li><strong>Running while your laptop is closed.</strong> This is the one job where a cloud
+          client changes the design. The repository has to be copied to a remote machine, and the
+          loop, files, and shell all move there.</li>
+      </ol>
+      <p>
+        On the last point the three differ most.
+        <a href="https://learn.chatgpt.com/docs/cloud">Codex cloud</a> and
+        <a href="https://code.claude.com/docs/en/claude-code-on-the-web">Claude Code cloud sessions</a>
+        run on the vendor's machines by default and need a ChatGPT or claude.ai account, so they aren't
+        available with only a third-party model key. The <code>dsh</code> repository ships no hosted
+        runner. You can run the <code>dsh</code> host on your own server and open its web page
+        through a <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/user/guide/public-deployments.md">reverse
+        proxy</a>, in which case "local" means that server.
+      </p>
+
+      <h3>Compared with Codex and Claude Code</h3>
+      <div class="table-wrap">
+        <table class="data-table wide">
+          <tr><th></th><th>dsh</th><th>Codex CLI</th><th>Claude Code</th></tr>
+          <tr><td>Finds code with</td><td><code>grep</code> and <code>glob</code> tools, bundled ripgrep</td><td>The shell, with a prompt that prefers <code>rg</code></td><td><code>find</code> and <code>grep</code> in Bash on macOS, Linux, and WSL; Grep and Glob tools on Windows</td></tr>
+          <tr><td>Opens files with</td><td><code>read</code>, 2,000 lines or 51,200 bytes</td><td>The shell</td><td>Read, 25,000 tokens by default</td></tr>
+          <tr><td>Loads without asking</td><td><code>AGENTS.md</code> and <code>CLAUDE.md</code>, nested ones when touched</td><td><code>AGENTS.md</code> from root to working directory, 32&nbsp;KiB</td><td><code>CLAUDE.md</code>, or <code>AGENTS.md</code> if there is none, nested ones when touched, plus memory and git state</td></tr>
+          <tr><td>Model APIs spoken</td><td>Anthropic Messages, OpenAI Chat Completions and Responses, Gemini, and others through pi-ai</td><td>OpenAI Responses only</td><td>Anthropic Messages, Bedrock, Google Cloud</td></tr>
+          <tr><td>Other vendors' models</td><td>Built in</td><td>If the host offers the Responses API</td><td><a href="https://code.claude.com/docs/en/llm-gateway">Not supported</a> by Anthropic</td></tr>
+          <tr><td>Shell sandbox by default</td><td>Writes limited, network open</td><td>Writes limited, <a href="https://learn.chatgpt.com/docs/agent-approvals-security">network off</a></td><td><a href="https://code.claude.com/docs/en/sandboxing">Off</a>; permission modes decide what runs. When on, writes limited and network allowlisted</td></tr>
+          <tr><td>Session record on disk</td><td><code>~/.dsh/sessions</code>, compressed</td><td><code>~/.codex/sessions</code></td><td><code>~/.claude/projects</code>, plaintext, 30 days by default</td></tr>
+          <tr><td>Transcript sent to the vendor outside model input</td><td>On by default on DeepSeek routes, none on others</td><td>Session logs go with feedback when you include them. Usage metrics are on by default</td><td>Only if you <a href="https://code.claude.com/docs/en/data-usage">choose to share it</a></td></tr>
+        </table>
+      </div>
+      <p>
+        Where the work happens is nearly identical. All three run the loop on your machine, search
+        with text tools by default, and send a growing history to a model endpoint. The
+        differences are in which endpoints they accept, how tightly the shell is confined, and what
+        the vendor receives besides model input.
+      </p>
+    </section>
+
+    <!-- PRIVATE -->
+    <section>
+      <h2 id="private">Before You Use Private Code</h2>
+      <p>
+        Everything above turns into a short list of choices.
+      </p>
+      <ul>
+        <li><strong>Choose the route on purpose.</strong> A built-in or custom provider sends model
+          input to that host. The DeepSeek adapter also sends the session log copy and package list,
+          wherever its base URL points.</li>
+        <li><strong>Decide on session log upload</strong> if you use a DeepSeek route. It is one
+          switch, and it is on by default.</li>
+        <li><strong>Decide on web search.</strong> If a DeepSeek credential is present, search
+          queries and the start of your prompt go to DeepSeek, whichever host runs the model.</li>
+        <li><strong>Check the host's storage terms</strong> for the product you deploy. On Modal the
+          answer depends on the deployment type.</li>
+        <li><strong>Confine it from outside.</strong> The sandbox limits writes. To limit reads or
+          network, use a container or VM.</li>
+        <li><strong>Pin a version.</strong> The README promises breaking changes, and the defaults
+          described here belong to 0.2.2-rc.5.</li>
+      </ul>
+      <p>
+        The harness decides what the model sees and what leaves your machine, and both are easy to
+        check. Point it at a server you control and read what arrives.
+      </p>
+    </section>
+
+    <footer class="article-footer">
+      <p>
+        <strong>References:</strong>
+        <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness source</a>
+        (tag dsh-v0.2.2-rc.5 and commit 841f76d3c),
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/architecture.md">architecture</a>,
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/deepseek-llm-api-wire-extensions.md">wire extensions</a>,
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/user/guide/providers.md">provider guide</a>,
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/fs/tool-fs/README.md">file tools</a>,
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/fs/tool-fs-search/README.md">search tools</a>;
+        <a href="https://github.com/openai/codex">Codex source</a> (commit badc482);
+        Claude Code docs on
+        <a href="https://code.claude.com/docs/en/how-claude-code-works">how it works</a>,
+        <a href="https://code.claude.com/docs/en/tools-reference">tools</a>, and
+        <a href="https://code.claude.com/docs/en/data-usage">data usage</a>.
+        Vendor docs were read on December 2 and 3, 2026.
+      </p>
+      <p style="margin-top: 0.8rem;">
+        Not affiliated with DeepSeek, OpenAI, Anthropic, Fireworks, Baseten, or Modal. Request
+        captures used dummy keys and a local fake model server.
+        Part of <a href="../">Interactive Explainers</a>.
+      </p>
+    </footer>
+  </main>
+</div>
+
+<script>
+/* ============================================
+   Shared canvas helpers
+   ============================================ */
+function initCanvas(id) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return null;
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.width;
+  const cssH = canvas.height;
+  canvas.width = cssW * dpr;
+  canvas.height = cssH * dpr;
+  canvas.style.width = '100%';
+  canvas.style.height = 'auto';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  return { canvas, ctx, w: cssW, h: cssH };
+}
+
+const SANS = '-apple-system, "Segoe UI", Helvetica, Arial, sans-serif';
+const MONO = '"JetBrains Mono", "SF Mono", monospace';
+const INK = 'rgba(0,0,0,0.82)', INK2 = 'rgba(0,0,0,0.58)', INK3 = 'rgba(0,0,0,0.42)';
+const LOC = {
+  local:  { c: '#008F6B', bg: '#E9F7F2', bd: '#A9DDCB', dk: '#006B50' },
+  host:   { c: '#3D5AE0', bg: '#EEF1FD', bd: '#C3CDF8', dk: '#2A3FA8' },
+  vendor: { c: '#C9640A', bg: '#FDF3EA', bd: '#F3CDA6', dk: '#93490A' }
+};
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function box(ctx, x, y, w, h, r, fill, stroke, lw) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+}
+
+function label(ctx, s, x, y, font, color, align) {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(s, x, y);
+}
+
+function arrow(ctx, x1, y1, x2, y2, color, lw, dash) {
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = lw || 1.5;
+  ctx.setLineDash(dash || []);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2 - Math.cos(a) * 6, y2 - Math.sin(a) * 6);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - Math.cos(a - 0.45) * 8, y2 - Math.sin(a - 0.45) * 8);
+  ctx.lineTo(x2 - Math.cos(a + 0.45) * 8, y2 - Math.sin(a + 0.45) * 8);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function canvasPoint(canvas, e, w, h) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * w / r.width, y: (e.clientY - r.top) * h / r.height };
+}
+
+/* ============================================
+   Sidebar active highlighting on scroll
+   ============================================ */
+(function() {
+  const links = document.querySelectorAll('.sidebar nav a');
+  const ids = Array.from(links).map(a => a.getAttribute('href').slice(1));
+  const sections = ids.map(id => document.getElementById(id)).filter(Boolean);
+  function update() {
+    let active = sections[0];
+    for (const s of sections) {
+      if (s.getBoundingClientRect().top < 200) active = s;
+    }
+    if (!active) return;
+    links.forEach(l => l.classList.toggle('active',
+      l.getAttribute('href').slice(1) === active.id));
+  }
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+})();
+
+/* ============================================
+   FIGURE 1 - The whole system
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-system');
+  if (!init) return;
+  const { ctx, w, h } = init;
+
+  const modes = [
+    { btn: 'Overview', title: 'One local program, one remote model',
+      text: 'dsh runs on your machine. It sends requests to a model host, and the model replies with an answer or with tool calls for dsh to run. The numbers mark where each question applies.' },
+    { btn: '1. Which files?', title: 'The model chooses, dsh opens',
+      text: 'The model picks a file by replying with a tool call. dsh opens it locally and puts the contents in the next request. Instruction files such as AGENTS.md are the exception, because dsh loads them by itself.' },
+    { btn: '2. Where does data go?', title: 'Straight to the host you picked',
+      text: 'Each request goes directly from your machine to the model host. Requests to DeepSeek\'s API also carry a copy of the session log by default. Web search is a separate call to DeepSeek, offered only when you have a DeepSeek key or sign-in.' },
+    { btn: '3. What runs where?', title: 'Everything but the model is local',
+      text: 'The loop, tools, files, shell, and history are on your machine. The model host can be a server you own. Codex and Claude Code also offer a cloud runner, which moves the whole left side to the vendor\'s machines.' }
+  ];
+  let mode = 0;
+
+  const controls = document.getElementById('system-controls');
+  const detail = document.getElementById('system-detail');
+  const btns = modes.map((m, i) => {
+    const b = document.createElement('button');
+    b.className = 'ctrl-btn';
+    b.textContent = m.btn;
+    b.addEventListener('click', () => select(i));
+    controls.appendChild(b);
+    return b;
+  });
+  let t0 = performance.now();
+  function select(i) {
+    mode = i;
+    t0 = performance.now();
+    btns.forEach((b, k) => b.classList.toggle('active', k === i));
+    detail.innerHTML = '<span class="t">' + modes[i].title + '</span>' + modes[i].text;
+  }
+
+  const Z = { x: 14, y: 16, w: 402, h: 368 };
+  const you = { x: 30, y: 76, w: 84, h: 60 };
+  const dsh = { x: 166, y: 54, w: 148, h: 104 };
+  const files = { x: 30, y: 268, w: 178, h: 92 };
+  const hist = { x: 226, y: 268, w: 174, h: 92 };
+  const host = { x: 532, y: 40, w: 174, h: 118 };
+  const vend = { x: 532, y: 186, w: 174, h: 74 };
+  const run = { x: 532, y: 288, w: 174, h: 96 };
+  const reqY = 84, repY = 120;
+  const downX = 178, upX = 197;
+
+  // which parts stay at full strength in each mode
+  const on = {
+    you:   [1, 0, 0, 1], dsh: [1, 1, 1, 1], files: [1, 1, 0, 1], hist: [1, 0, 1, 1],
+    host:  [1, 1, 1, 1], vend: [1, 0, 1, 1], run: [1, 0, 0, 1],
+    fileLinks: [1, 1, 0, 0], histLink: [1, 0, 1, 0], youLink: [1, 0, 0, 0],
+    req: [1, 1, 1, 0], rep: [1, 1, 0, 0], search: [1, 0, 1, 0]
+  };
+  // question 1 uses the space of the two lower remote boxes for its step list
+  const hidden = key => mode === 1 && (key === 'vend' || key === 'run' || key === 'search');
+  const lift = key => { ctx.globalAlpha = hidden(key) ? 0 : on[key][mode] ? 1 : 0.22; };
+
+  function node(b, pal, title, lines, key, strong) {
+    lift(key);
+    box(ctx, b.x, b.y, b.w, b.h, 9, '#fff', strong ? pal.c : pal.bd, strong ? 2 : 1.3);
+    const cx = b.x + b.w / 2;
+    const top = b.y + b.h / 2 - lines.length * 8 + 4;
+    label(ctx, title, cx, top, '600 13px ' + SANS, INK, 'center');
+    lines.forEach((l, i) => label(ctx, l, cx, top + 18 + i * 16, '11.5px ' + SANS, INK2, 'center'));
+    ctx.globalAlpha = 1;
+  }
+  function remote(b, pal, head, lines, key, dashed) {
+    lift(key);
+    ctx.setLineDash(dashed ? [5, 4] : []);
+    box(ctx, b.x, b.y, b.w, b.h, 10, pal.bg, pal.bd, 1.5);
+    ctx.setLineDash([]);
+    label(ctx, head, b.x + 13, b.y + 22, '600 11px ' + SANS, pal.dk);
+    lines.forEach((l, i) => label(ctx, l, b.x + 13, b.y + 43 + i * 17, '12px ' + SANS, INK));
+    ctx.globalAlpha = 1;
+  }
+  function badge(x, y, n) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1E2338';
+    ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fill();
+    label(ctx, String(n), x, y + 4.5, '700 12.5px ' + SANS, '#fff', 'center');
+  }
+  function letter(x, y, i, act) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x, y, 10.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = act ? '#1E2338' : '#8B90A3';
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+    label(ctx, 'abcd'[i], x, y + 3.5, '600 11px ' + SANS, '#fff', 'center');
+  }
+  function tag(b, text, pal) {
+    ctx.font = '600 10.5px ' + SANS;
+    const tw = ctx.measureText(text).width + 14;
+    box(ctx, b.x + b.w - tw - 8, b.y - 9, tw, 18, 9, pal.c, null);
+    label(ctx, text, b.x + b.w - 8 - tw / 2, b.y + 4, '600 10.5px ' + SANS, '#fff', 'center');
+  }
+  function dot(x1, y1, x2, y2, k, c) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.arc(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  const GRAY = { c: '#6B7280', bg: '#FAFAFA', bd: 'rgba(0,0,0,0.22)', dk: 'rgba(0,0,0,0.5)' };
+
+  function draw() {
+    const el = REDUCED ? 0 : (performance.now() - t0) / 1000;
+    ctx.clearRect(0, 0, w, h);
+
+    // machine zone
+    box(ctx, Z.x, Z.y, Z.w, Z.h, 12, LOC.local.bg, mode === 3 ? LOC.local.c : LOC.local.bd, mode === 3 ? 2.5 : 1.5);
+    label(ctx, 'YOUR MACHINE', Z.x + 14, Z.y + 22, '600 11px ' + SANS, LOC.local.dk);
+
+    // links
+    lift('youLink');
+    arrow(ctx, you.x + you.w, 98, dsh.x, 98, LOC.local.c, 1.5);
+    arrow(ctx, dsh.x, 116, you.x + you.w, 116, LOC.local.c, 1.5);
+    lift('fileLinks');
+    arrow(ctx, downX, dsh.y + dsh.h, downX, files.y, LOC.local.c, mode === 1 ? 2.2 : 1.5);
+    arrow(ctx, upX, files.y, upX, dsh.y + dsh.h, LOC.local.c, mode === 1 ? 2.2 : 1.5);
+    if (mode !== 2) {
+      label(ctx, 'open, search, run', downX - 8, 216, '11.5px ' + SANS, INK2, 'right');
+      label(ctx, 'results', upX + 8, 216, '11.5px ' + SANS, INK2);
+    }
+    lift('histLink');
+    arrow(ctx, 294, dsh.y + dsh.h, 294, hist.y, LOC.local.c, 1.5);
+    lift('req');
+    arrow(ctx, dsh.x + dsh.w, reqY, host.x, reqY, LOC.host.c, mode === 2 ? 2.4 : 1.7);
+    label(ctx, 'request: context and results', 423, reqY - 8, '11.5px ' + SANS, INK, 'center');
+    lift('rep');
+    arrow(ctx, host.x, repY, dsh.x + dsh.w, repY, LOC.host.c, 1.7);
+    if (mode !== 2) label(ctx, 'reply: tool calls or an answer', 423, repY - 8, '11.5px ' + SANS, INK, 'center');
+    lift('search');
+    arrow(ctx, dsh.x + dsh.w, 148, vend.x, 216, LOC.vendor.c, 1.7, [6, 5]);
+    if (mode === 0 || mode === 2) label(ctx, 'web search, with a DeepSeek key', 428, 238, '11.5px ' + SANS, INK2, 'center');
+    ctx.globalAlpha = 1;
+    if (mode === 2) {
+      label(ctx, "+ session log copy, on DeepSeek's API", 423, reqY + 18, '600 11px ' + SANS, LOC.vendor.dk, 'center');
+    }
+
+    // nodes
+    node(you, LOC.local, 'You', ['browser, CLI'], 'you');
+    node(dsh, LOC.local, 'dsh', ['agent loop, tools,', 'permissions'], 'dsh', true);
+    node(files, LOC.local, 'Your files and shell', ['code, AGENTS.md,', 'commands'], 'files');
+    node(hist, LOC.local, 'Session history', ['every message,', 'call, and result'], 'hist');
+    remote(host, LOC.host, 'MODEL HOST', ['DeepSeek, Fireworks,', 'Baseten, Modal, or', 'your own server'], 'host');
+    remote(vend, LOC.vendor, 'VENDOR CLOUD', ['DeepSeek search, sign-in'], 'vend');
+    remote(run, GRAY, 'CLOUD RUNNER', ['Codex and Claude Code', 'offer one. dsh does not', 'ship one.'], 'run', true);
+
+    // question-specific layer
+    if (mode === 0) {
+      const k = REDUCED ? 0.5 : (el / 1.8) % 1;
+      dot(dsh.x + dsh.w, reqY, host.x, reqY, k, LOC.host.c);
+      dot(host.x, repY, dsh.x + dsh.w, repY, (k + 0.5) % 1, LOC.host.c);
+      badge((downX + upX) / 2, 184, 1);
+      badge(512, reqY, 2);
+      badge(Z.x + Z.w, 330, 3);
+    } else if (mode === 1) {
+      // model asks, dsh opens, contents return, next request carries them
+      const seq = [
+        [host.x, repY, dsh.x + dsh.w, repY, LOC.host.c],
+        [downX, dsh.y + dsh.h, downX, files.y, LOC.local.c],
+        [upX, files.y, upX, dsh.y + dsh.h, LOC.local.c],
+        [dsh.x + dsh.w, reqY, host.x, reqY, LOC.host.c]
+      ];
+      const said = ['The model asks to read a file', 'dsh opens it on your machine', 'The contents come back to dsh', 'The next request carries them'];
+      const p = REDUCED ? 0 : Math.floor(el / 1.5) % 4;
+      const k = REDUCED ? 0.5 : Math.min(1, ((el % 1.5) / 1.1));
+      const q = seq[p];
+      const marks = [[514, repY], [downX, 184], [upX, 236], [514, reqY]];
+      box(ctx, 446, 196, 260, 138, 10, '#fff', 'rgba(0,0,0,0.14)', 1.2);
+      said.forEach((t, i) => {
+        const y = 228 + i * 29, act = i === p && !REDUCED;
+        letter(466, y - 4, i, act || REDUCED);
+        label(ctx, t, 484, y, (act ? '600 ' : '') + '12px ' + SANS, act || REDUCED ? INK : INK2);
+        letter(marks[i][0], marks[i][1], i, act || REDUCED);
+      });
+      dot(q[0], q[1], q[2], q[3], k, q[4]);
+    } else if (mode === 2) {
+      const k = REDUCED ? 0.6 : (el / 1.8) % 1;
+      dot(dsh.x + dsh.w, reqY, host.x, reqY, k, LOC.host.c);
+      dot(dsh.x + dsh.w, reqY, host.x, reqY, (k + 0.92) % 1, '#D9730D');
+      dot(dsh.x + dsh.w, 148, vend.x, 216, (k + 0.4) % 1, LOC.vendor.c);
+    } else {
+      tag(host, 'required', LOC.host);
+      tag(vend, 'optional', LOC.vendor);
+      tag(run, 'not in dsh', GRAY);
+    }
+    requestAnimationFrame(draw);
+  }
+  select(0);
+  draw();
+})();
+
+/* ============================================
+   FIGURE 2 - Inside dsh
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-pieces');
+  if (!init) return;
+  const { ctx, w, h } = init;
+
+  const stages = [
+    { btn: 'Overview', title: 'How one step works',
+      text: 'A step starts at 1. If the reply is a tool call, it continues through 3 and 4, and the next step begins. A turn normally ends when a reply has no tool call.' },
+    { btn: '1. Build the request', title: 'Two parts make up every request',
+      text: 'The loop takes the system prompt and tool list from prompt assembly, and the messages so far from the session log.' },
+    { btn: '2. Ask the model', title: 'The request goes to the model host',
+      text: 'The model adapter sends it as one HTTP call. The reply is an answer or a tool call, and the loop saves it to the session log.' },
+    { btn: '3. Run the tool', title: 'The call is checked, then run',
+      text: 'Permissions decide whether the call may run. A denied call still returns a result the model can see.' },
+    { btn: '4. Record the result', title: 'The result becomes part of the messages',
+      text: 'It goes to the session log and never passes through prompt assembly. Back at 1, the loop reads it as the newest message, while the system prompt and tool list usually stay the same.' }
+  ];
+  const boxes = {
+    prompt: { x: 34, y: 64, w: 176, h: 84, t: 'Prompt assembly', s: ['instructions and', 'tool definitions'] },
+    log:    { x: 34, y: 232, w: 176, h: 84, t: 'Session log', s: ['every message, call,', 'and result'] },
+    loop:   { x: 336, y: 64, w: 160, h: 84, t: 'Agent loop', s: ['runs the steps'] },
+    tools:  { x: 336, y: 232, w: 160, h: 84, t: 'Tools', s: ['behind a permission', 'check'] }
+  };
+  const host = { x: 612, y: 58, w: 96, h: 96 };
+  const links = [
+    { n: 1, a: 'prompt', b: 'loop', p: [210, 106, 336, 106], t: 'prompt + tool list', lx: 273, ly: 88, c: 'local' },
+    { n: 1, a: 'log', b: 'loop', p: [192, 232, 350, 148], t: 'messages', lx: 298, ly: 206, al: 'left', c: 'local' },
+    { n: 2, a: 'loop', b: 'host', p: [496, 106, 612, 106], t: 'request, reply', lx: 563, ly: 88, c: 'host', both: true },
+    { n: 3, a: 'loop', b: 'tools', p: [416, 148, 416, 232], t: 'tool call', lx: 434, ly: 194, al: 'left', c: 'local' },
+    { n: 4, a: 'tools', b: 'log', p: [336, 274, 210, 274], t: 'result', lx: 273, ly: 256, c: 'local' }
+  ];
+
+  let mode = 0, t0 = performance.now();
+  const controls = document.getElementById('pieces-controls');
+  const detail = document.getElementById('pieces-detail');
+  const btns = stages.map((s, i) => {
+    const b = document.createElement('button');
+    b.className = 'ctrl-btn';
+    b.textContent = s.btn;
+    b.addEventListener('click', () => select(i));
+    controls.appendChild(b);
+    return b;
+  });
+  function select(i) {
+    mode = i;
+    t0 = performance.now();
+    btns.forEach((b, k) => b.classList.toggle('active', k === i));
+    detail.innerHTML = '<span class="t">' + stages[i].title + '</span>' + stages[i].text;
+  }
+
+  function draw() {
+    const el = (performance.now() - t0) / 1600;
+    ctx.clearRect(0, 0, w, h);
+    box(ctx, 10, 18, 504, 324, 12, LOC.local.bg, LOC.local.bd, 1.5);
+    label(ctx, 'YOUR MACHINE', 24, 42, '600 11px ' + SANS, LOC.local.dk);
+
+    const lit = new Set();
+    links.forEach(l => { if (mode === 0 || l.n === mode) { lit.add(l.a); lit.add(l.b); } });
+
+    links.forEach(l => {
+      const on = mode === 0 || l.n === mode;
+      ctx.globalAlpha = on ? 1 : 0.2;
+      const [x1, y1, x2, y2] = l.p, col = LOC[l.c].c, lw = mode === l.n ? 2.6 : 1.8;
+      arrow(ctx, x1, y1, x2, y2, col, lw);
+      if (l.both) arrow(ctx, x2, y2, x1, y1, col, lw);
+      label(ctx, l.t, l.lx, l.ly, (mode === l.n ? '600 ' : '') + '12px ' + SANS, INK, l.al || 'center');
+      ctx.globalAlpha = 1;
+    });
+
+    Object.keys(boxes).forEach(k => {
+      const b = boxes[k];
+      ctx.globalAlpha = lit.has(k) ? 1 : 0.35;
+      box(ctx, b.x, b.y, b.w, b.h, 9, '#fff', LOC.local.c, 1.7);
+      const top = b.y + b.h / 2 - b.s.length * 8 + 4;
+      label(ctx, b.t, b.x + b.w / 2, top, '600 13.5px ' + SANS, INK, 'center');
+      b.s.forEach((s, i) => label(ctx, s, b.x + b.w / 2, top + 19 + i * 16, '12px ' + SANS, INK2, 'center'));
+      ctx.globalAlpha = 1;
+    });
+    ctx.globalAlpha = lit.has('host') ? 1 : 0.35;
+    box(ctx, host.x, host.y, host.w, host.h, 10, LOC.host.bg, LOC.host.bd, 1.6);
+    label(ctx, 'MODEL', host.x + host.w / 2, host.y + 45, '600 11.5px ' + SANS, LOC.host.dk, 'center');
+    label(ctx, 'HOST', host.x + host.w / 2, host.y + 61, '600 11.5px ' + SANS, LOC.host.dk, 'center');
+    ctx.globalAlpha = 1;
+
+    links.forEach(l => {
+      const on = mode === 0 || l.n === mode;
+      const [x1, y1, x2, y2] = l.p;
+      if (mode === l.n && !REDUCED) {
+        let k = el % 1;
+        if (l.both) k = k < 0.5 ? k * 2 : 2 - k * 2;
+        const x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = LOC[l.c].c;
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+      }
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      ctx.globalAlpha = on ? 1 : 0.25;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1E2338';
+      ctx.beginPath(); ctx.arc(mx, my, 10.5, 0, Math.PI * 2); ctx.fill();
+      label(ctx, String(l.n), mx, my + 4.2, '700 12px ' + SANS, '#fff', 'center');
+      ctx.globalAlpha = 1;
+    });
+    requestAnimationFrame(draw);
+  }
+  select(0);
+  draw();
+})();
+
+/* ============================================
+   FIGURE 3 - One recorded turn
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-turn');
+  if (!init) return;
+  const { canvas, ctx, w, h } = init;
+
+  const lane = [66, 232, 404, 634];
+  const names = ['You', 'dsh process', 'Disk and shell', 'Model host'];
+  // from, to, label, cumulative log events, title, body, what has left
+  const steps = [
+    { a: 0, b: 1, t: '"Where is the discount logic?"', n: 5, kb: '', title: 'You send a message', body: 'The message goes to the dsh process on your machine. It opens a turn in the session log.', left: 'Nothing has left the machine.' },
+    { a: 1, b: 2, t: 'load AGENTS.md', n: 6, kb: '', title: 'dsh reads the instruction files', body: 'No model is involved. A step is about to start, so the agent-instructions plugin runs. It walks from the project root to the working directory and loads each AGENTS.md and CLAUDE.md.', left: 'Nothing has left the machine.' },
+    { a: 1, b: 3, t: 'request 1', n: 13, kb: '24.9 KB', title: 'First model request', body: 'System prompt, 23 tool definitions, your question, the root AGENTS.md, the working directory path, and the sandbox policy. Tool definitions are 20.5 KB of it.', left: 'Left so far: your question, AGENTS.md, the directory path.' },
+    { a: 1, b: 3, t: 'title request', n: 15, kb: '0.8 KB', title: 'A side request for a session title', body: 'Sent to the same host and model. It carries a short instruction and your first message, with no tools and no project content.', left: 'Left so far: same as before.' },
+    { a: 3, b: 1, t: 'call grep and glob', n: 16, kb: '', title: 'The model picks its first tools', body: 'It asks for grep "applyDiscount" and glob "src/**/*.js". This is the point where a file choice is made, and the model is the one making it.', left: 'Left so far: same as before.' },
+    { a: 1, b: 2, t: 'run ripgrep', n: 22, kb: '', title: 'dsh runs the search locally', body: 'The bundled ripgrep finds 3 matching lines in 2 files. Both results are written to the log before anything is sent.', left: 'Left so far: same as before.' },
+    { a: 1, b: 3, t: 'request 2', n: 23, kb: '25.6 KB', title: 'Second model request', body: 'The whole history again, plus the search results. grep returns the text of matching lines, so source code is now leaving the machine.', left: 'New: 3 matching lines of code and 2 file paths.' },
+    { a: 3, b: 1, t: 'call read', n: 24, kb: '', title: 'The model asks for one file', body: 'It asks to read src/pricing/discount.js. It chose that file from the search result.', left: 'Left so far: same as before.' },
+    { a: 1, b: 2, t: 'read discount.js, AGENTS.md', n: 29, kb: '', title: 'dsh reads the file, then checks its folder', body: 'dsh reads discount.js, and its contents become the tool result. Because a read in src/pricing/ returned, the agent-instructions plugin then checks that folder for instructions the model has not seen. It finds src/pricing/AGENTS.md. Both go in the next request.', left: 'Left so far: same as before.' },
+    { a: 1, b: 3, t: 'request 3', n: 31, kb: '26.5 KB', title: 'Third model request', body: 'The history, plus discount.js with line numbers, plus src/pricing/AGENTS.md as a separate message. The model now has the rules for that folder along with the code.', left: 'New: all of discount.js and src/pricing/AGENTS.md.' },
+    { a: 3, b: 0, t: 'answer', n: 34, kb: '', title: 'The answer comes back', body: 'The model replies with text and no tool calls, so dsh closes the turn. The log on disk now holds 34 events and can rebuild every request above.', left: 'checkout.js was never opened. Only its two matching lines left.' }
+  ];
+  const ev = [];
+  const list = ['permission/preset','sandbox/mode','approval/policy','agent/inbox/spliced','turn/start','agent/inbox/spliced','step/start','system/message','user/message','user/message','user/message','request/header','request/context','session/title','session/title-llm-request','assistant/message','tool/call','tool/call','session/title','tool/result','tool/result','step/end','step/start','assistant/message','tool/call','tool/result','step/end','agent/inbox/spliced','agent/inbox/spliced','step/start','user/message','assistant/message','step/end','turn/end'];
+  list.forEach(n => ev.push(/^tool/.test(n) ? 't' : /^assistant/.test(n) ? 'a' : /^(system|user)/.test(n) ? 's' : '.'));
+  const evColor = { s: '#8A5BD6', a: '#3D5AE0', t: '#008F6B', '.': 'rgba(0,0,0,0.22)' };
+
+  let cur = 0, timer = null, t0 = performance.now();
+  const detail = document.getElementById('turn-detail');
+  const count = document.getElementById('turn-count');
+  const prev = document.getElementById('turn-prev');
+  const next = document.getElementById('turn-next');
+  const play = document.getElementById('turn-play');
+
+  function go(i) {
+    cur = Math.max(0, Math.min(steps.length - 1, i));
+    t0 = performance.now();
+    const s = steps[cur];
+    detail.innerHTML = '<span class="t">' + (cur + 1) + '. ' + s.title + '</span>' + s.body + '<span class="s">' + s.left + '</span>';
+    count.textContent = 'Step ' + (cur + 1) + ' of ' + steps.length;
+    prev.disabled = cur === 0;
+    next.disabled = cur === steps.length - 1;
+  }
+  function stop() { clearInterval(timer); timer = null; play.textContent = 'Play all'; }
+  prev.addEventListener('click', () => { stop(); go(cur - 1); });
+  next.addEventListener('click', () => { stop(); go(cur + 1); });
+  play.addEventListener('click', () => {
+    if (timer) { stop(); return; }
+    if (cur === steps.length - 1) go(0);
+    play.textContent = 'Pause';
+    timer = setInterval(() => { if (cur >= steps.length - 1) stop(); else go(cur + 1); }, 2200);
+  });
+
+  const top = 66, rowH = 30;
+  const rowY = i => top + 18 + i * rowH;
+  canvas.addEventListener('click', e => {
+    const p = canvasPoint(canvas, e, w, h);
+    const i = Math.round((p.y - rowY(0)) / rowH);
+    if (i >= 0 && i < steps.length && Math.abs(p.y - rowY(i)) < rowH / 2) { stop(); go(i); }
+  });
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    const bottom = rowY(steps.length - 1) + 16;
+    box(ctx, 10, 10, 500, bottom - 4, 10, LOC.local.bg, null);
+    box(ctx, 558, 10, 152, bottom - 4, 10, LOC.host.bg, null);
+    label(ctx, 'YOUR MACHINE', 20, 27, '600 10.5px ' + SANS, LOC.local.dk);
+    label(ctx, 'MODEL HOST', 568, 27, '600 10.5px ' + SANS, LOC.host.dk);
+
+    lane.forEach((x, i) => {
+      ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, 62); ctx.lineTo(x, bottom); ctx.stroke();
+      const cw = i === 0 ? 46 : 106;
+      box(ctx, x - cw / 2, 36, cw, 24, 6, '#fff', i === 3 ? LOC.host.bd : LOC.local.bd, 1.2);
+      label(ctx, names[i], x, 52, '600 11.5px ' + SANS, INK, 'center');
+    });
+
+    const el = (performance.now() - t0) / 500;
+    steps.forEach((s, i) => {
+      if (i > cur) return;
+      const on = i === cur;
+      const x1 = lane[s.a], x2 = lane[s.b], y = rowY(i);
+      const col = s.a === 3 || s.b === 3 ? LOC.host.c : LOC.local.c;
+      const k = on && !REDUCED ? Math.min(1, el) : 1;
+      if (on) box(ctx, 14, y - 15, 692, rowH, 5, 'rgba(255,255,255,0.75)', null);
+      ctx.globalAlpha = on ? 1 : 0.65;
+      const dir = Math.sign(x2 - x1);
+      const tx = x1 + (x2 - x1 - dir * 3) * k;
+      arrow(ctx, x1 + dir * 3, y, tx + (k < 1 ? dir * 8 : 0), y, col, on ? 2.2 : 1.5);
+      const mid = s.a === 3 && s.b === 0 ? (lane[1] + lane[2]) / 2 : (Math.abs(s.a - s.b) === 2 ? (lane[2] + lane[3]) / 2 - 30 : (x1 + x2) / 2);
+      const txt = s.t + (s.kb ? ', ' + s.kb : '');
+      let font = (on ? '600 ' : '') + '11px ' + SANS;
+      label(ctx, txt, mid, y - 5, font, INK, 'center');
+      ctx.globalAlpha = 1;
+    });
+
+    // session log strip
+    const y = bottom + 24, n = steps[cur].n;
+    label(ctx, 'Session log on disk', 16, y, '600 11px ' + SANS, INK);
+    label(ctx, n + ' of ' + ev.length + ' events', 704, y, '11px ' + MONO, INK2, 'right');
+    const sw = (704 - 16) / ev.length;
+    ev.forEach((k, i) => {
+      const x = 16 + i * sw;
+      if (i < n) box(ctx, x, y + 9, sw - 2, 18, 2, evColor[k], null);
+      else box(ctx, x + 0.5, y + 9.5, sw - 3, 17, 2, null, 'rgba(0,0,0,0.12)', 1);
+    });
+    let lx = 16;
+    [['s', 'system and user messages'], ['a', 'model replies'], ['t', 'tool calls and results'], ['.', 'bookkeeping']].forEach(([k, s]) => {
+      box(ctx, lx, y + 37, 10, 10, 2, evColor[k], null);
+      label(ctx, s, lx + 15, y + 46, '11px ' + SANS, INK2);
+      lx += 34 + ctx.measureText(s).width;
+    });
+    requestAnimationFrame(draw);
+  }
+  go(0);
+  draw();
+})();
+
+/* ============================================
+   FIGURE 4 - What one read returns
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-read');
+  if (!init) return;
+  const { ctx, w, h } = init;
+
+  const MAX_LINES = 2000, MAX_CHARS = 2000, MAX_BYTES = 51200;
+  const SUFFIX = '... (line truncated to 2000 chars)'.length;
+  let lines = 300, chars = 40;
+
+  const inL = document.getElementById('read-lines'), inC = document.getElementById('read-chars');
+  const vL = document.getElementById('read-lines-val'), vC = document.getElementById('read-chars-val');
+  // log sliders
+  const L = [1, 10000], K = [1, 8000];
+  const toVal = (p, r) => Math.round(Math.exp(Math.log(r[0]) + (Math.log(r[1]) - Math.log(r[0])) * p / 100));
+  const toPos = (v, r) => Math.round(100 * (Math.log(v) - Math.log(r[0])) / (Math.log(r[1]) - Math.log(r[0])));
+  const presets = document.querySelectorAll('.read-preset');
+
+  function show() {
+    vL.textContent = lines.toLocaleString('en-US');
+    vC.textContent = chars.toLocaleString('en-US');
+    draw();
+  }
+  inL.addEventListener('input', () => { lines = toVal(+inL.value, L); presets.forEach(b => b.classList.remove('active')); show(); });
+  inC.addEventListener('input', () => { chars = toVal(+inC.value, K); presets.forEach(b => b.classList.remove('active')); show(); });
+  presets.forEach(b => b.addEventListener('click', () => {
+    presets.forEach(x => x.classList.toggle('active', x === b));
+    lines = +b.dataset.l; chars = +b.dataset.c;
+    inL.value = toPos(lines, L); inC.value = toPos(chars, K);
+    show();
+  }));
+
+  function compute() {
+    const kept = Math.min(chars, MAX_CHARS) + (chars > MAX_CHARS ? SUFFIX : 0);
+    const byBytes = Math.floor((MAX_BYTES + 1) / (kept + 1));
+    const perPage = Math.min(MAX_LINES, byBytes);
+    const shown = Math.min(lines, perPage);
+    const bytes = shown * (kept + 1) - 1;
+    const binding = shown === lines ? 'none' : (byBytes < MAX_LINES ? 'bytes' : 'lines');
+    const pages = Math.ceil(lines / perPage);
+    const footer = binding === 'none' ? '(End of file - total ' + lines + ' lines)'
+      : binding === 'bytes' ? '(Output capped. Showing lines 1-' + shown + '. Use offset=' + (shown + 1) + ' to continue.)'
+      : '(Showing lines 1-' + shown + ' of ' + lines + '. Use offset=' + (shown + 1) + ' to continue.)';
+    return { kept, perPage, shown, bytes, binding, pages, footer };
+  }
+
+  function gauge(x, y, ww, name, val, max, hit, text) {
+    label(ctx, name, x, y, '600 12px ' + SANS, INK);
+    label(ctx, text, x + ww, y, '11.5px ' + MONO, INK, 'right');
+    box(ctx, x, y + 9, ww, 12, 4, '#E6E9F3', null);
+    const f = Math.max(0.006, Math.min(1, val / max));
+    box(ctx, x, y + 9, ww * f, 12, 4, hit ? '#B91C1C' : LOC.local.c, null);
+    if (hit) label(ctx, 'limit reached', x, y + 37, '600 11px ' + SANS, '#B91C1C');
+  }
+
+  function draw() {
+    const r = compute();
+    ctx.clearRect(0, 0, w, h);
+
+    // file strip
+    const fx = 30, fy = 44, fw = 120, fh = 250;
+    label(ctx, 'The file', fx, 28, '600 12px ' + SANS, INK);
+    box(ctx, fx, fy, fw, fh, 6, '#F7F8FB', 'rgba(0,0,0,0.16)', 1);
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, 6); ctx.clip();
+    const n = Math.min(r.pages, 400);
+    for (let i = 0; i < n; i++) {
+      const y1 = fy + fh * Math.min(1, i * r.perPage / lines);
+      const y2 = fy + fh * Math.min(1, (i + 1) * r.perPage / lines);
+      if (i === 0) { ctx.fillStyle = LOC.local.c; ctx.fillRect(fx, y1, fw, Math.max(1.5, y2 - y1 - (r.pages > 1 ? 1 : 0))); }
+      else if (r.pages < 60) {
+        ctx.fillStyle = i % 2 ? '#DDE9E5' : '#EAF2EF';
+        ctx.fillRect(fx, y1, fw, y2 - y1);
+      }
+      if (y2 - y1 >= 15) label(ctx, 'call ' + (i + 1), fx + 10, (y1 + y2) / 2 + 4, '600 11px ' + SANS, i === 0 ? '#fff' : INK2);
+    }
+    // unreachable part of long lines
+    if (chars > MAX_CHARS) {
+      const cut = fx + fw * Math.max(0.06, MAX_CHARS / chars);
+      ctx.fillStyle = '#FBE3E3';
+      ctx.fillRect(cut, fy, fx + fw - cut, fh);
+      ctx.strokeStyle = '#B91C1C';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cut, fy); ctx.lineTo(cut, fy + fh); ctx.stroke();
+    }
+    ctx.restore();
+    box(ctx, fx, fy, fw, fh, 6, null, 'rgba(0,0,0,0.16)', 1);
+    label(ctx, chars > MAX_CHARS && r.pages === 1 ? '1 call, no next page' : r.pages === 1 ? '1 call covers it' : r.pages.toLocaleString('en-US') + ' calls to cover it', fx, fy + fh + 20, '12px ' + SANS, INK);
+
+    // gauges
+    const gx = 200, gw = 490;
+    gauge(gx, 44, gw, 'Lines returned', r.shown, MAX_LINES, r.binding === 'lines',
+      r.shown.toLocaleString('en-US') + ' / 2,000');
+    gauge(gx, 106, gw, 'Bytes of file text', r.bytes, MAX_BYTES, r.binding === 'bytes',
+      r.bytes.toLocaleString('en-US') + ' / 51,200');
+    gauge(gx, 168, gw, 'Characters kept per line', Math.min(chars, MAX_CHARS), MAX_CHARS, chars > MAX_CHARS,
+      Math.min(chars, MAX_CHARS).toLocaleString('en-US') + ' / 2,000');
+
+    // footer as the model sees it
+    label(ctx, 'The note at the end of the result', gx, 236, '600 12px ' + SANS, INK);
+    box(ctx, gx, 246, gw, 34, 5, '#1E2338', null);
+    label(ctx, r.footer, gx + 12, 268, '11.5px ' + MONO, '#E4E7F2');
+
+    if (chars > MAX_CHARS) {
+      const lost = lines * (chars - MAX_CHARS);
+      label(ctx, lost.toLocaleString('en-US') + ' characters sit past the cut on long lines. No offset reaches them.', gx, 304, '12px ' + SANS, '#B91C1C');
+    } else if (r.pages > 1) {
+      label(ctx, 'The model decides whether to make the next call.', gx, 304, '12px ' + SANS, INK2);
+    } else {
+      label(ctx, 'The whole file went into the next request.', gx, 304, '12px ' + SANS, INK2);
+    }
+  }
+  inL.value = toPos(lines, L); inC.value = toPos(chars, K);
+  show();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+})();
+
+/* ============================================
+   FIGURE 5 - The same turn, five routes
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-hosts');
+  if (!init) return;
+  const { canvas, ctx, w, h } = init;
+
+  // Captured Content-Length per request: [step 1, title, step 2, step 3], with the tool-definition,
+  // session-log, and package-list sizes. The rest of each request is conversation and settings.
+  const CAP = {
+    official_on:  { total: [60339, 36337, 36866, 37893], tools: 20133, log: [29596, 29596, 5348, 5368], pkg: 5923 },
+    official_log: { total: [30724, 6722, 31499, 32506], tools: 20133, log: [0, 0, 0, 0], pkg: 5923 },
+    official_off: { total: [24778, 776, 25553, 26560], tools: 20133, log: [0, 0, 0, 0], pkg: 0 },
+    fw:      { total: [24434, 906, 25134, 26144], tools: 19874, log: [0, 0, 0, 0], pkg: 0 },
+    fw_key:  { total: [24982, 906, 25682, 26692], tools: 20203, log: [0, 0, 0, 0], pkg: 0 },
+    bt:      { total: [25278, 822, 25961, 26906], tools: 20816, log: [0, 0, 0, 0], pkg: 0 },
+    bt_key:  { total: [25870, 822, 26553, 27498], tools: 21189, log: [0, 0, 0, 0], pkg: 0 },
+    md:      { total: [24902, 807, 25585, 26530], tools: 20471, log: [0, 0, 0, 0], pkg: 0 },
+    md_key:  { total: [25479, 807, 26162, 27107], tools: 20829, log: [0, 0, 0, 0], pkg: 0 }
+  };
+  const routes = [
+    { id: 'official', name: 'DeepSeek API', host: 'DeepSeek', path: 'POST /anthropic/v1/messages', native: true,
+      title: 'DeepSeek route, the default', text: 'The DeepSeek adapter speaks the Anthropic Messages format. Headers add an anonymous user ID and the session ID.' },
+    { id: 'fw', name: 'Fireworks', host: 'Fireworks', path: 'POST /inference/v1/messages', native: false,
+      title: 'Fireworks, built-in provider', text: 'The pi-ai adapter, also in Anthropic Messages format. An x-session-affinity header carries the session ID.' },
+    { id: 'bt', name: 'Baseten', host: 'Baseten', path: 'POST /v1/chat/completions', native: false,
+      title: 'Baseten, built-in provider', text: 'The pi-ai adapter in OpenAI Chat Completions format, with the system prompt inside messages. Three headers carry the session ID.' },
+    { id: 'md', name: 'Modal or custom', host: 'Your server on Modal', path: 'POST /v1/chat/completions', native: false,
+      title: 'Custom route, as you would add Modal', text: 'The pi-ai adapter in OpenAI Chat Completions format. No session header was sent.' },
+    { id: 'trap', name: 'DeepSeek adapter, other URL', host: 'Any host you point it at', path: 'POST <base URL>/v1/messages', native: true,
+      title: 'DEEPSEEK_BASE_URL set to another host', text: 'Same adapter as the default, new address. Everything the DeepSeek API would receive, including the session log copy, now goes to this host.' }
+  ];
+  const segs = [
+    { key: 'tools', name: 'Tool definitions', color: '#9AA1B5' },
+    { key: 'conv', name: 'Instructions and conversation', color: '#3D5AE0' },
+    { key: 'log', name: 'Session log copy', color: '#D9730D' },
+    { key: 'pkg', name: 'Package list', color: '#B8326A' }
+  ];
+  const reqNames = ['Step 1', 'Title', 'Step 2', 'Step 3'];
+  let route = 0, native = 'on', key = false, hover = null;
+
+  const routeBar = document.getElementById('hosts-routes');
+  const optBar = document.getElementById('hosts-options');
+  const detail = document.getElementById('hosts-detail');
+  const table = document.getElementById('hosts-table');
+
+  function data() {
+    const r = routes[route];
+    const cap = r.native ? CAP['official_' + native] : CAP[r.id + (key ? '_key' : '')];
+    return cap.total.map((total, i) => {
+      const tools = i === 1 ? 0 : cap.tools, log = cap.log[i], pkg = cap.pkg;
+      return { total, tools, log, pkg, conv: total - tools - log - pkg };
+    });
+  }
+  function searchState() {
+    const r = routes[route];
+    if (r.id === 'official') return 'deepseek';
+    if (r.id === 'trap') return 'trap';
+    return key ? 'api' : 'none';
+  }
+
+  routes.forEach((r, i) => {
+    const b = document.createElement('button');
+    b.className = 'ctrl-btn';
+    b.textContent = r.name;
+    b.addEventListener('click', () => { route = i; refresh(); });
+    routeBar.appendChild(b);
+    r.btn = b;
+  });
+  function optButtons() {
+    optBar.innerHTML = '';
+    const lab = document.createElement('span');
+    lab.className = 'ctrl-label';
+    optBar.appendChild(lab);
+    const add = (text, on, fn) => {
+      const b = document.createElement('button');
+      b.className = 'ctrl-btn' + (on ? ' active' : '');
+      b.textContent = text;
+      b.addEventListener('click', () => { fn(); refresh(); });
+      optBar.appendChild(b);
+    };
+    if (routes[route].native) {
+      lab.textContent = 'Extras';
+      add('Defaults', native === 'on', () => { native = 'on'; });
+      add('Log upload off', native === 'log', () => { native = 'log'; });
+      add('Log upload and package list off', native === 'off', () => { native = 'off'; });
+    } else {
+      lab.textContent = 'DeepSeek key on this machine';
+      add('No', !key, () => { key = false; });
+      add('Yes', key, () => { key = true; });
+    }
+  }
+  const fmt = n => n.toLocaleString('en-US');
+  const kb = n => (n / 1000).toFixed(1) + ' KB';
+
+  function refresh() {
+    routes.forEach((r, i) => r.btn.classList.toggle('active', i === route));
+    optButtons();
+    const r = routes[route], d = data();
+    const s = searchState();
+    const search = s === 'none' ? 'With no DeepSeek credential, web_search is left out of the tool list.'
+      : s === 'api' ? 'web_search is offered, and calling it contacts the DeepSeek Search API with the query and up to 128 characters of your prompt.'
+      : s === 'trap' ? 'This route still counts as a DeepSeek route, so web_search keeps its own DeepSeek endpoint.'
+      : 'web_search runs as a separate model call at DeepSeek.';
+    detail.innerHTML = '<span class="t">' + r.title + '</span>' + r.text + '<span class="s">' + search + '</span>';
+    table.innerHTML = '<tr><th>Request</th>' + segs.map(g => '<th class="n">' + g.name + '</th>').join('') + '<th class="n">Total bytes</th></tr>' +
+      d.map((q, i) => '<tr><td>' + reqNames[i] + '</td>' + segs.map(g => '<td class="n">' + fmt(q[g.key]) + '</td>').join('') + '<td class="n">' + fmt(q.total) + '</td></tr>').join('') +
+      '<tr><td>Turn</td>' + segs.map(g => '<td class="n">' + fmt(d.reduce((a, q) => a + q[g.key], 0)) + '</td>').join('') + '<td class="n">' + fmt(d.reduce((a, q) => a + q.total, 0)) + '</td></tr>';
+    hover = null;
+  }
+
+  const BX = 74, BW = 560, BMAX = 62000, BY = 262, BP = 42, BH = 22;
+  function segRects() {
+    const out = [];
+    data().forEach((q, i) => {
+      let x = BX;
+      segs.forEach(g => {
+        const ww = q[g.key] / BMAX * BW;
+        if (ww > 0) out.push({ x, y: BY + i * BP, w: ww, h: BH, g, i, v: q[g.key] });
+        x += ww;
+      });
+    });
+    return out;
+  }
+  function onMove(e) {
+    const p = canvasPoint(canvas, e, w, h);
+    hover = null;
+    segRects().forEach(r => { if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y - 8 && p.y <= r.y + r.h + 8) hover = { r, x: p.x, y: p.y }; });
+  }
+  canvas.addEventListener('mousemove', onMove);
+  canvas.addEventListener('click', onMove);
+  canvas.addEventListener('mouseleave', () => { hover = null; });
+
+  function draw() {
+    const now = REDUCED ? 400 : performance.now();
+    ctx.clearRect(0, 0, w, h);
+    const r = routes[route], d = data(), s = searchState();
+
+    // flow
+    box(ctx, 14, 14, 176, 168, 10, LOC.local.bg, LOC.local.bd, 1.5);
+    label(ctx, 'YOUR MACHINE', 28, 36, '600 11px ' + SANS, LOC.local.dk);
+    ['dsh loop and tools', 'workspace files', 'session log', 'API keys'].forEach((t, i) => {
+      box(ctx, 28, 48 + i * 32, 148, 26, 5, '#fff', LOC.local.bd, 1);
+      label(ctx, t, 102, 65 + i * 32, '12px ' + SANS, INK, 'center');
+    });
+
+    const danger = r.id === 'trap' && native !== 'off';
+    box(ctx, 452, 14, 254, 78, 10, LOC.host.bg, danger ? '#B91C1C' : LOC.host.bd, danger ? 2 : 1.5);
+    label(ctx, 'MODEL HOST', 466, 35, '600 11px ' + SANS, LOC.host.dk);
+    label(ctx, r.host, 466, 56, '600 14px ' + SANS, INK);
+    label(ctx, r.path, 466, 77, '11px ' + MONO, INK2);
+
+    const hasLog = d.some(q => q.log > 0), hasPkg = d.some(q => q.pkg > 0);
+    const y1 = 54;
+    arrow(ctx, 190, y1, 452, y1, LOC.host.c, 2);
+    label(ctx, 'model input', 321, y1 - 10, '11.5px ' + SANS, INK, 'center');
+    const extra = [hasLog ? 'session log copy' : '', hasPkg ? 'package list' : ''].filter(Boolean).join(' + ');
+    label(ctx, extra ? '+ ' + extra : 'nothing else', 321, y1 + 20, (extra ? '600 ' : '') + '11.5px ' + SANS, extra ? '#93490A' : INK2, 'center');
+    const cols = ['#3D5AE0'].concat(hasLog ? ['#D9730D'] : [], hasPkg ? ['#B8326A'] : []);
+    cols.forEach((c, i) => {
+      const k = ((now / 2200) + i * 0.11) % 1;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(194 + 250 * k, y1, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.arc(194 + 250 * k, y1, 4.5, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // search
+    const off = s === 'none';
+    box(ctx, 452, 108, 254, 74, 10, off ? '#FAFAFA' : LOC.vendor.bg, off ? 'rgba(0,0,0,0.12)' : LOC.vendor.bd, 1.5);
+    label(ctx, 'VENDOR CLOUD', 466, 129, '600 11px ' + SANS, off ? INK3 : LOC.vendor.dk);
+    label(ctx, s === 'api' ? 'DeepSeek Search API' : off ? 'not contacted' : 'DeepSeek web search', 466, 149, '600 13px ' + SANS, off ? INK3 : INK);
+    label(ctx, off ? 'web_search is not offered' : s === 'api' ? 'query + first 128 chars of prompt' : 'a separate model call', 466, 169, '11.5px ' + SANS, off ? INK3 : INK2);
+    if (!off) {
+      arrow(ctx, 190, 145, 452, 145, LOC.vendor.c, 1.8, [6, 5]);
+      label(ctx, 'only when the model searches', 321, 137, '11.5px ' + SANS, INK2, 'center');
+    }
+
+    // legend
+    let lx = 14;
+    segs.forEach(g => {
+      box(ctx, lx, 206, 11, 11, 2, g.color, null);
+      label(ctx, g.name, lx + 17, 216, '11.5px ' + SANS, INK2);
+      lx += 38 + ctx.measureText(g.name).width;
+    });
+
+    // axis
+    [0, 20000, 40000, 60000].forEach(v => {
+      const x = BX + v / BMAX * BW;
+      ctx.strokeStyle = v === 0 ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, BY - 14); ctx.lineTo(x, BY + 4 * BP - 12); ctx.stroke();
+      label(ctx, v === 0 ? '0' : (v / 1000) + ' KB', x, BY + 4 * BP + 4, '10.5px ' + SANS, INK3, 'center');
+    });
+    // bars
+    d.forEach((q, i) => {
+      const y = BY + i * BP;
+      label(ctx, reqNames[i], BX - 10, y + 15, '600 12px ' + SANS, INK, 'right');
+      let x = BX;
+      segs.forEach((g, gi) => {
+        const ww = q[g.key] / BMAX * BW;
+        if (ww <= 0) return;
+        const last = segs.slice(gi + 1).every(z => q[z.key] === 0);
+        const iw = Math.max(1, ww - (last ? 0 : 2));
+        ctx.beginPath();
+        ctx.roundRect(x, y, iw, BH, last ? [0, Math.min(4, iw), Math.min(4, iw), 0] : 0);
+        ctx.fillStyle = g.color;
+        ctx.globalAlpha = hover && !(hover.r.g === g && hover.r.i === i) ? 0.55 : 1;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        x += ww;
+      });
+      label(ctx, kb(q.total), x + 8, y + 15, '11.5px ' + MONO, INK);
+    });
+    const sum = d.reduce((a, q) => a + q.total, 0);
+    label(ctx, 'Whole turn: ' + kb(sum) + ' in 4 requests', 14, h - 10, '600 13px ' + SANS, INK);
+
+    if (hover) {
+      const t1 = hover.r.g.name, t2 = reqNames[hover.r.i] + ': ' + fmt(hover.r.v) + ' bytes';
+      ctx.font = '600 11.5px ' + SANS;
+      const tw = Math.max(ctx.measureText(t1).width, ctx.measureText(t2).width) + 22;
+      const tx = Math.min(hover.x + 10, w - tw - 6), ty = Math.max(6, hover.y - 54);
+      box(ctx, tx, ty, tw, 42, 5, '#1E2338', null);
+      label(ctx, t1, tx + 11, ty + 17, '600 11.5px ' + SANS, '#fff');
+      label(ctx, t2, tx + 11, ty + 33, '11px ' + SANS, '#C9CEE2');
+    }
+    requestAnimationFrame(draw);
+  }
+  refresh();
+  draw();
+})();
+
+/* ============================================
+   FIGURE 6 - Where each job runs
+   ============================================ */
+(function() {
+  const init = initCanvas('canvas-place');
+  if (!init) return;
+  const { canvas, ctx, w, h } = init;
+
+  const jobs = ['Agent loop', 'Search and read files', 'Edits and shell', 'Session record', 'Model inference', 'Summarizing history', 'Web search', 'Web fetch', 'Usage telemetry', 'Runs with laptop closed'];
+  // chip: [column, text, style]; style: '' always, 'd' optional or conditional, 'x' not available
+  const P = {
+    dsh: {
+      first: [
+        [[['local', 'Node process']], 'The loop is a plugin in the dsh process. No server-side agent exists.'],
+        [[['local', 'grep, glob, read']], 'A bundled ripgrep and a read tool run on your machine. Results go into the next request.'],
+        [[['local', 'sandboxed shell']], 'Shell commands run under bwrap, Landlock, Seatbelt, or a Windows ACL runner. Writes are limited to the workspace and temporary folders. Reads and network are not limited.'],
+        [[['local', '~/.dsh/sessions'], ['host', 'log copy']], 'Saved locally as compressed JSONL. On DeepSeek routes a copy is uploaded with model requests unless you turn it off.'],
+        [[['host', 'DeepSeek API']], 'An API key or a DeepSeek account sign-in. The default model is deepseek-flash.'],
+        [[['host', 'same model']], 'dsh decides when to summarize and sends one extra request to the model the session last used.'],
+        [[['vendor', 'DeepSeek search', 'd']], 'Runs when the model calls web_search. On DeepSeek routes it is a separate model call with server-side search.'],
+        [[['local', 'direct download']], 'Pages are fetched from your machine without credentials. A DeepSeek Fetch API is available as an option.'],
+        [[['vendor', 'with feedback', 'd']], 'By default session data is exported only after you give feedback. DSH_TELEMETRY_DISABLED turns it off. The desktop app adds product analytics.'],
+        [[['local', 'your own server', 'd']], 'No hosted runner ships in the repository. You can run the dsh host on a machine that stays on.']
+      ],
+      third: {
+        3: [[['local', '~/.dsh/sessions']], 'Saved locally. The pi-ai adapter sends no copy.'],
+        4: [[['host', 'Fireworks, Modal...']], 'Any of more than 40 built-in providers, or a custom endpoint, including one on localhost.'],
+        6: [[['vendor', 'DeepSeek Search', 'd']], 'Offered only if a DeepSeek credential is present. Sends the query and up to 128 characters of your prompt to DeepSeek.'],
+        8: [[['vendor', 'with feedback', 'd']], 'Same rule on every route: session data is exported only after you give feedback.']
+      }
+    },
+    codex: {
+      first: [
+        [[['local', 'Rust process']], 'The agent loop is open source and runs in the codex process.'],
+        [[['local', 'rg, cat in shell']], 'There is no dedicated read or search tool. The prompt tells the model to prefer rg, and files are read through shell commands.'],
+        [[['local', 'sandboxed shell']], 'Writes are limited to the workspace and network is off by default in workspace-write mode.'],
+        [[['local', '~/.codex/sessions']], 'Saved locally as rollout files. Responses requests set store: false.'],
+        [[['host', 'OpenAI']], 'Through a ChatGPT sign-in or an OpenAI API key.'],
+        [[['host', 'remote compaction']], 'For OpenAI and Azure, Codex uses a compaction feature of the Responses API.'],
+        [[['vendor', 'OpenAI search', 'd']], 'For most current models, a web tool in Codex sends the query and recent messages to an OpenAI search endpoint. Results come from a cache by default.'],
+        [[['vendor', 'OpenAI web tool', 'd']], 'The same web tool can open a page, and OpenAI retrieves it. A shell command can also download pages if you allow network.'],
+        [[['vendor', 'usage metrics']], 'Metrics are sent by default. A ChatGPT sign-in adds analytics events, and an API-key login adds some of them. A config setting turns both off.'],
+        [[['vendor', 'Codex cloud', 'd']], 'Tasks run on OpenAI machines, on a connected repository if you choose one. Requires a ChatGPT sign-in.']
+      ],
+      third: {
+        4: [[['host', 'Responses endpoint']], 'A custom provider must speak the OpenAI Responses API. Chat Completions is rejected with an error. Ollama and LM Studio are built in.'],
+        5: [[['host', 'ordinary request']], 'Custom providers get local compaction: Codex writes the summary prompt and sends it as a normal request.'],
+        6: [[['host', 'if host supports it', 'd']], 'For a model Codex has no settings for, search is declared as a hosted tool in the request, so it works only if your model host runs it.'],
+        7: [[['local', 'shell only', 'x']], 'The web tool is for OpenAI providers by default. A shell command can download pages if you allow network.'],
+        8: [[['vendor', 'usage metrics']], 'Metrics still go to OpenAI by default. Analytics events need an OpenAI login. A config setting turns both off.'],
+        9: [[['vendor', 'Codex cloud', 'd']], 'Unchanged. It still needs a ChatGPT sign-in.']
+      }
+    },
+    claude: {
+      first: [
+        [[['local', 'local process']], 'Claude Code runs locally. Its source is not published, so this column follows the official docs.'],
+        [[['local', 'Read, find, grep']], 'On macOS, Linux, and WSL Claude searches with find and grep through Bash, backed by embedded bfs and ugrep. Windows has Grep and Glob tools.'],
+        [[['local', 'permission modes']], 'An OS sandbox exists and is off by default. Permission modes and rules decide what runs.'],
+        [[['local', '~/.claude/projects']], 'Plaintext JSONL, kept 30 days by default.'],
+        [[['host', 'Claude API']], 'Through a claude.ai subscription or an API key.'],
+        [[['host', 'model request']], 'Compaction turns the conversation into a summary as you approach the context limit.'],
+        [[['vendor', 'Anthropic search', 'd']], 'Runs on Anthropic\'s search backend, which is not configurable. MCP servers can add others.'],
+        [[['local', 'fetch'], ['host', 'page reader'], ['vendor', 'hostname check']], 'A separate model call reads the page and answers a question about it. The hostname is checked against a blocklist at api.anthropic.com first.'],
+        [[['vendor', 'metrics']], 'On by default on the Claude API. Metrics never include code, prompts, or file paths. DISABLE_TELEMETRY=1 turns them off.'],
+        [[['vendor', 'cloud sessions', 'd']], 'By default, an Anthropic-managed VM clones your repository. Requires a claude.ai account.']
+      ],
+      third: {
+        4: [[['host', 'Bedrock, Foundry...']], 'Claude models on a cloud provider. Anthropic does not support routing Claude Code to non-Claude models.'],
+        6: [[['vendor', 'depends on host', 'd']], 'Available on Foundry and, for newer models, Google Cloud. Not available on Amazon Bedrock.'],
+        8: [[['vendor', 'off by default', 'x']], 'Metrics, error reports, and feedback uploads default to off on Bedrock, Google Cloud, and Foundry. Survey ratings stay on unless disabled.'],
+        9: [[['vendor', 'not available', 'x']], 'Cloud sessions require an Anthropic account and are not offered on third-party providers.']
+      }
+    }
+  };
+  function cell(hn, m, i) {
+    if (m === 'third' && P[hn].third[i]) return P[hn].third[i];
+    return P[hn].first[i];
+  }
+
+  let harness = 'dsh', mode = 'first', row = 3;
+  const detail = document.getElementById('place-detail');
+  const hb = document.querySelectorAll('.place-h'), mb = document.querySelectorAll('.place-m');
+  hb.forEach(b => b.addEventListener('click', () => { harness = b.dataset.h; sync(); }));
+  mb.forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; sync(); }));
+
+  const X = { local: 182, host: 360, vendor: 538 }, CW = 170, TOP = 46, RH = 40;
+  const names = { local: 'Your machine', host: 'Model host', vendor: 'Vendor cloud' };
+  // animated chips: up to three per row
+  const anim = jobs.map(() => [0, 1, 2].map(() => ({ x: X.local, a: 0, text: '', style: '', col: 'local' })));
+
+  function sync() {
+    hb.forEach(b => b.classList.toggle('active', b.dataset.h === harness));
+    mb.forEach(b => b.classList.toggle('active', b.dataset.m === mode));
+    jobs.forEach((_, i) => {
+      const chips = cell(harness, mode, i)[0];
+      anim[i].forEach((c, k) => {
+        if (chips[k]) { c.col = chips[k][0]; c.text = chips[k][1]; c.style = chips[k][2] || ''; c.on = true; }
+        else c.on = false;
+      });
+    });
+    say();
+  }
+  function say() {
+    detail.innerHTML = '<span class="t">' + jobs[row] + '</span>' + cell(harness, mode, row)[1];
+  }
+  function rowAt(e) {
+    const p = canvasPoint(canvas, e, w, h);
+    const i = Math.floor((p.y - TOP) / RH);
+    return i >= 0 && i < jobs.length ? i : -1;
+  }
+  canvas.addEventListener('click', e => { const i = rowAt(e); if (i >= 0) { row = i; say(); } });
+  canvas.addEventListener('mousemove', e => { canvas.style.cursor = rowAt(e) >= 0 ? 'pointer' : 'default'; });
+  canvas.tabIndex = 0;
+  canvas.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    row = (row + (e.key === 'ArrowDown' ? 1 : jobs.length - 1)) % jobs.length;
+    say();
+  });
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    Object.keys(X).forEach(k => {
+      box(ctx, X[k], 10, CW, h - 20, 8, LOC[k].bg, null);
+      label(ctx, names[k], X[k] + CW / 2, 32, '600 12px ' + SANS, LOC[k].dk, 'center');
+    });
+    jobs.forEach((j, i) => {
+      const y = TOP + i * RH;
+      if (i === row) box(ctx, 4, y + 1, w - 8, RH - 2, 6, 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.22)', 1);
+      label(ctx, j, 14, y + 25, (i === row ? '600 ' : '') + '12.5px ' + SANS, INK);
+    });
+    jobs.forEach((_, i) => {
+      const y = TOP + i * RH + 7;
+      anim[i].forEach(c => {
+        const ease = REDUCED ? 1 : 0.16;
+        c.x += (X[c.col] - c.x) * ease;
+        c.a += ((c.on ? 1 : 0) - c.a) * ease;
+        if (c.a < 0.02) return;
+        ctx.globalAlpha = c.a;
+        const pal = LOC[c.col];
+        const cx = c.x + 8, cw = CW - 16;
+        ctx.beginPath();
+        ctx.roundRect(cx, y, cw, 26, 13);
+        if (c.style === '') { ctx.fillStyle = pal.c; ctx.fill(); }
+        else {
+          ctx.fillStyle = c.style === 'x' ? '#F3F3F3' : '#fff';
+          ctx.fill();
+          ctx.setLineDash(c.style === 'd' ? [4, 3] : []);
+          ctx.strokeStyle = c.style === 'x' ? 'rgba(0,0,0,0.2)' : pal.c;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        label(ctx, c.text, cx + cw / 2, y + 17, '600 11.5px ' + SANS, c.style === '' ? '#fff' : c.style === 'x' ? INK2 : pal.dk, 'center');
+        ctx.globalAlpha = 1;
+      });
+    });
+    requestAnimationFrame(draw);
+  }
+  sync();
+  anim.forEach(r => r.forEach(c => { c.x = X[c.col]; c.a = c.on ? 1 : 0; }));
+  draw();
+})();
+</script>
+
+</body>
+</html>

@@ -241,6 +241,28 @@ body {
     <li class="article-entry">
       <div class="article-content">
         <h2 class="article-title">
+          <a href="deepseek-harness/">DeepSeek Harness: What Reads Your Code and Where It Goes</a>
+        </h2>
+        <p class="article-excerpt">
+          Who decides which files an agent opens, what each request carries, and what
+          changes when the model runs on Fireworks, Baseten, or Modal. Built from
+          captured requests and source code, compared with Codex and Claude Code.
+        </p>
+        <div class="article-meta">
+          <span class="article-tag">Interactive</span>
+          <span>December 2026</span>
+          <span>24 min read</span>
+          <span>6 figures</span>
+        </div>
+      </div>
+      <div class="article-thumbnail">
+        <canvas id="thumb-deepseek-harness" width="480" height="280"></canvas>
+      </div>
+    </li>
+
+    <li class="article-entry">
+      <div class="article-content">
+        <h2 class="article-title">
           <a href="codex-embedding/">Embedding OpenAI Codex: The App Server and SDKs</a>
         </h2>
         <p class="article-excerpt">
@@ -428,6 +450,74 @@ body {
 </footer>
 
 <script>
+// Thumbnail: DeepSeek Harness - requests leaving a machine for two kinds of model host
+(function() {
+  const canvas = document.getElementById('thumb-deepseek-harness');
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = 480, cssH = 280;
+  canvas.width = cssW * dpr;
+  canvas.height = cssH * dpr;
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const w = cssW, h = cssH;
+
+  const green = '#008F6B', blue = '#3D5AE0', orange = '#D9730D', gray = '#9AA1B5';
+  // request bodies as stacked strips: [color, width]
+  const lanes = [
+    { y: 92, label: 'DeepSeek', parts: [[gray, 22], [blue, 9], [orange, 32]] },
+    { y: 188, label: 'Fireworks', parts: [[gray, 22], [blue, 9]] }
+  ];
+  let t = 0;
+
+  function rr(x, y, ww, hh, r, fill, stroke) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, ww, hh, r);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#F8F9FC';
+    ctx.fillRect(0, 0, w, h);
+
+    // machine
+    rr(34, 50, 136, 180, 12, '#E9F7F2', '#A9DDCB');
+    for (let i = 0; i < 7; i++) {
+      const on = Math.floor(t * 1.2) % 7 === i;
+      rr(54, 72 + i * 21, [84, 62, 92, 50, 78, 88, 58][i], 10, 3, on ? green : '#C9E6DC', null);
+    }
+    ctx.font = '600 12px "JetBrains Mono", ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillText('dsh', 102, 34);
+
+    lanes.forEach((l, k) => {
+      ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath(); ctx.moveTo(172, l.y); ctx.lineTo(350, l.y); ctx.stroke();
+      ctx.setLineDash([]);
+      rr(350, l.y - 30, 100, 60, 10, '#EEF1FD', '#C3CDF8');
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.font = '600 12px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillText(l.label, 400, l.y);
+      const total = l.parts.reduce((a, p) => a + p[1] + 2, 0);
+      const u = (t * 0.22 + k * 0.35) % 1;
+      let x = 172 + u * (178 - total);
+      ctx.globalAlpha = Math.min(1, u * 8, (1 - u) * 8);
+      l.parts.forEach(([c, ww]) => { rr(x, l.y - 9, ww, 18, 3, c, null); x += ww + 2; });
+      ctx.globalAlpha = 1;
+    });
+    t += 0.016;
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
 // Thumbnail: Codex embedding — three lifelines with JSON-RPC messages in flight
 (function() {
   const canvas = document.getElementById('thumb-codex-embedding');
