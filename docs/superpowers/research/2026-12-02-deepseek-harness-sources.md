@@ -205,8 +205,16 @@ identical and each step's messages were the previous step's messages plus new on
   "(Showing lines 1-2000 of 5000. Use offset=2001 to continue.)"; 5,000 lines of ~98 chars ->
   "(Output capped. Showing lines 1-518. Use offset=519 to continue.)"; a 6,000-char line ->
   "... (line truncated to 2000 chars)". [run]
-- `grep`: bundled ripgrep, includes hidden and ignored files, excludes VCS metadata, 250 matches
-  inline, 2,000 bytes per line. Verified "Found 250 of 420 matches" + full result in a spill file. [run]
+- How each tool runs (strace, rc.5): `read` opens the file in the dsh process, no execve. `grep` and
+  `glob` execve the packaged `@vscode/ripgrep` binary directly with a fixed argv, no shell and no
+  bwrap. `bash` execs bwrap, then `bash -c <command>`. [run] [src: tool-fs-search search-core.ts,
+  bash-local, bash-sandbox]
+- Hidden and ignored files: README says both search tools include them. `buildGlobCommand` passes
+  `--no-ignore --hidden` plus VCS excludes; `buildGrepCommand` passes neither. Verified: plain grep
+  found 1 of 5 planted matches; `path: ".env"` found the ignored file; `include: "*"` found all 5,
+  including one in `.git/`; glob listed `.env`; read opened it. [run] [src: glob.ts, grep.ts]
+- `grep`: bundled ripgrep, 250 matches inline,
+  2,000 bytes per line. Verified "Found 250 of 420 matches" + full result in a spill file. [run]
 - `glob`: 100 paths, newest first. Verified "Showing 100 of 140 paths". [run]
 - `bash`: 64,000-byte per-stream tail, then spill policy. `seq 1 60000` returned 49,931 bytes. [run]
 - Spill policy: 12,500 estimated tokens inline, head and tail kept, full copy on disk; `read`

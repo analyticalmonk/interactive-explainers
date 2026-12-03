@@ -941,17 +941,36 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <h3>Search first, then read</h3>
       <p>
         The default prompt tells the model to use <code>glob</code> to find files by name,
-        <code>grep</code> to search contents, and <code>read</code> to open a match, rather than
-        doing the same through the shell. <code>grep</code> and <code>glob</code> run a bundled copy
-        of ripgrep on your machine. They include hidden and git-ignored files and skip version
-        control folders, so a secret in an ignored <code>.env</code> file can show up in a search
-        result.
+        <code>grep</code> to search contents, and <code>read</code> to open a match. It also says not
+        to do these jobs with shell commands such as <code>find</code>, <code>rg</code>, or
+        <code>cat</code>, which the model could run through the <code>bash</code> tool.
       </p>
       <p>
         These are instructions to the model and nothing enforces them. A plugin that would require
         reading a file before editing it exists, and the shipped configuration
         <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/bundle/base/cordis.patch.yml">lists
         it as disabled</a>.
+      </p>
+      <p>
+        Some of the names match shell commands, but only <code>bash</code> uses a shell. In a run
+        that called all four tools, a system call trace showed what each one started:
+      </p>
+      <ul>
+        <li><code>read</code> started nothing. The <code>dsh</code> process opened the file itself.</li>
+        <li><code>grep</code> and <code>glob</code> each started a copy of ripgrep that ships with
+          <code>dsh</code>. The model fills in inputs such as the pattern and the path, and
+          <code>dsh</code> sets the rest of the command.</li>
+        <li><code>bash</code> started a shell inside the sandbox, and the shell ran the command the
+          model wrote.</li>
+      </ul>
+      <p>
+        <code>glob</code> lists hidden and git-ignored files and skips version control folders.
+        A plain <code>grep</code> leaves hidden and git-ignored files out, which is ripgrep's default. (The
+        <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/fs/tool-fs-search/README.md">package
+        README</a> says both tools include them, but only <code>glob</code> passes the flags that do
+        so.) That doesn't protect a secret in an ignored <code>.env</code> file. In a test run,
+        <code>glob</code> listed the file, <code>read</code> opened it, and <code>grep</code> searched
+        it when given its path or the filter <code>*</code>.
       </p>
 
       <h3>How much one call returns</h3>
