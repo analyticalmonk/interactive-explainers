@@ -566,7 +566,8 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
           <p>Straight from your machine to that host. DeepSeek is not in that path, but a
             web search by the model goes to DeepSeek if you have a DeepSeek key or sign-in. Requests also get smaller, because the part of
             <code>dsh</code> that talks to DeepSeek's API adds a copy of your session log by default,
-            and the part for other providers doesn't.</p>
+            and the part for other providers doesn't. Signing in to a DeepSeek account or
+            submitting feedback also contacts DeepSeek.</p>
           <a class="go" href="#hosts">Full answer: Swapping the Model Host</a>
         </div>
         <div class="answer">
@@ -1024,9 +1025,17 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         Other tools have their own limits. <code>grep</code> shows 250 matches and <code>glob</code>
         shows 100 paths, oldest first, so a long list leaves out the most recently changed files.
         Anything else over about 12,500 tokens is cut to its beginning and end. Shell output has an
-        earlier limit: past 64,000 bytes, such as in a long test run, only the end is kept. In each case the full output is saved to a file on your
-        disk and the model is told the path, so it can search the saved copy with another tool call.
-        Nothing over the limit is sent unless the model goes back for it.
+        earlier limit: past 64,000 bytes, such as in a long test run, only the end is kept. The full
+        output is normally saved to a file on your disk and the model is told the path, so it can search
+        the saved copy with another tool call. Saving isn't guaranteed. A command that prints more than
+        64&nbsp;MiB, for example, leaves only its last 64,000 bytes.
+      </p>
+      <p>
+        These limits decide what the model sees, not what leaves your machine. With each
+        <code>grep</code> result, <code>dsh</code> also logs the matching lines as data for the web
+        app, and that data is cut separately. On DeepSeek routes it can go out with the session log copy
+        (<a href="#hosts">Swapping the Model Host</a>). In a test run, a search found 250 long lines. The
+        model was shown 154 of them, and the log copy held 96 that it wasn't shown.
       </p>
 
       <h3>What is it allowed to open?</h3>
@@ -1183,9 +1192,12 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         The query came from the model. The <code>ori_question</code> field is the user's own prompt,
         cut to 128 characters, and <code>sendOriginalQuestion: false</code> removes it. Without any
         DeepSeek credential, <code>dsh</code> leaves <code>web_search</code> out of the tool list, so
-        a setup with only a Fireworks key has no reason to contact DeepSeek during a turn. Outside a turn, two other things do. Submitting feedback
-        uploads the session up to that point, and if you sign in to a DeepSeek account, the web app
-        checks it for notifications. By default
+        a setup with only a Fireworks key has no reason to contact DeepSeek during a turn. Two other
+        things contact DeepSeek whichever route you use. Submitting feedback uploads the
+        session up to that point. In a test run on the custom route, nothing was uploaded until
+        <code>/feedback</code> was typed, and then 94&nbsp;KB was, including the source code the model
+        had read. And if you sign in to a DeepSeek account, the web app checks it for notifications in
+        the background, every 10 minutes unless the server sets another delay. By default
         <code>web_fetch</code> downloads pages directly from your machine.
       </p>
     </section>
@@ -1258,7 +1270,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
           <tr><td>Other vendors' models</td><td>Built in</td><td>If the host offers the Responses API</td><td><a href="https://code.claude.com/docs/en/llm-gateway">Not supported</a> by Anthropic</td></tr>
           <tr><td>Shell sandbox by default</td><td>Writes limited, network open</td><td>Writes limited, <a href="https://learn.chatgpt.com/docs/agent-approvals-security">network off</a></td><td><a href="https://code.claude.com/docs/en/sandboxing">Off</a>; permission modes decide what runs. When on, writes limited and network allowlisted</td></tr>
           <tr><td>Session record on disk</td><td><code>~/.dsh/sessions</code>, compressed</td><td><code>~/.codex/sessions</code></td><td><code>~/.claude/projects</code>, plaintext, 30 days by default</td></tr>
-          <tr><td>Transcript sent to the vendor outside model input</td><td>On by default on DeepSeek routes, none on others</td><td>Session logs go with feedback when you include them. Usage metrics are on by default</td><td>Only if you <a href="https://code.claude.com/docs/en/data-usage">choose to share it</a></td></tr>
+          <tr><td>Transcript sent to the vendor outside model input</td><td>On by default on DeepSeek routes. On any route, feedback uploads the session</td><td>Session logs go with feedback when you include them. Usage metrics are on by default</td><td>Only if you <a href="https://code.claude.com/docs/en/data-usage">choose to share it</a></td></tr>
         </table>
       </div>
       <p>
@@ -1281,8 +1293,11 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
           wherever its base URL points.</li>
         <li><strong>Decide on session log upload</strong> if you use a DeepSeek route. It is one
           switch, and it is on by default.</li>
-        <li><strong>Decide on web search.</strong> If a DeepSeek credential is present, search
-          queries and the start of your prompt go to DeepSeek, whichever host runs the model.</li>
+        <li><strong>Decide on web search.</strong> If a DeepSeek credential is present, the model's
+          search queries go to DeepSeek, whichever host runs the model. When that host isn't DeepSeek,
+          the start of your prompt goes with them by default.</li>
+        <li><strong>Treat feedback as an upload.</strong> It sends the session to DeepSeek on every
+          route.</li>
         <li><strong>Check the host's storage terms</strong> for the product you deploy. On Modal the
           answer depends on the deployment type.</li>
         <li><strong>Confine it from outside.</strong> The sandbox limits writes. To limit reads or

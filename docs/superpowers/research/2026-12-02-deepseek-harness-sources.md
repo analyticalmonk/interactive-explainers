@@ -335,3 +335,20 @@ Runs used a network namespace with no outside access, so nothing could reach a p
 - web_search on other routes uses the DeepSeek API key, then the account sign-in. [src]
 - The `deepseek-official` capture itself used DEEPSEEK_BASE_URL, so Figure 5's first and last routes are
   the same capture.
+
+## External review, 2026-12-03
+
+Five findings from a second reviewer, each checked against rc.5:
+
+- `grep`/`glob` `meta` is logged and goes out in `dsh_session_log`. The spill policy shrinks only `content`.
+  `searchMetaMaxBytes` (64 KiB) drops trailing files but never the last one. DeepSeek route, 250 matches in
+  50 files: model shown 154, meta held 185, 96 of them not shown. 250 in one file: model shown 25, meta held
+  all 250 (486 KB). [run] tool-fs-search/src/presentation.ts [src]
+- Feedback on the custom route, web profile: no OTLP request before `/feedback`, then one of 93,766 bytes
+  with the question, file contents, and nested AGENTS.md. Sent to a local collector. [run]
+- Shell spill cap is 64 MiB per stream: 60,000,000 bytes was saved, 70,000,000 gave "full output:
+  (unavailable)". Spill failures are best effort. subprocess-local/src/output.ts [run] [src]
+- Notification polling: 600,000 ms initial delay, then the server's value, independent of turns and tab
+  visibility. ui-account-notifications [src]
+- `ori_question` is only in the Search API payload. Messages search sends "Perform a web search for the
+  query: ...". web-search-deepseek/src/provider.ts [src]
