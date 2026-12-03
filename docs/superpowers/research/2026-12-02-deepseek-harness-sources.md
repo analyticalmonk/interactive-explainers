@@ -104,10 +104,10 @@ Field sizes, third-party routes (no `dsh_*` fields on any request):
   instructions take precedence". The grep match on that file in the step before did not load it, on
   any of the four routes. Triggers are successful `read`, `write`, `edit` only
   (`FILE_TOUCH_TOOL_NAMES`, packages/context/agent-instructions/src/index.ts). [run] [src]
-- Tools in the headless profile (24 with a DeepSeek key): apply_patch, bash, create_goal, edit,
+- Tools in the headless profile at rc.5 (24 with a DeepSeek key, 23 without): bash, create_goal, edit,
   get_goal, glob, grep, job_kill, job_list, job_output, list_agents, read, read_image,
   send_message, skill, subagent, subagent_fork, todo_write, update_goal, wait_agent, web_fetch,
-  web_search, workflow, write.
+  web_search, workflow, working_directory, write.
 
 ## Session log [run]
 
@@ -202,8 +202,8 @@ identical and each step's messages were the previous step's messages plus new on
   the model must call a filesystem tool to inspect a file." packages/context/file-reference/README.md
 - `read`: 2,000 lines, 2,000 chars per line, 51,200 bytes per call; numbered lines and a footer
   with the next offset. [src: tool-fs README, read-render.ts] Verified: 5,000 short lines ->
-  "(Showing lines 1-2000 of 5000. Use offset=2001 to continue.)"; 5,000 lines of ~98 chars ->
-  "(Output capped. Showing lines 1-518. Use offset=519 to continue.)"; a 6,000-char line ->
+  "(Showing lines 1-2000 of 5000. Use offset=2001 to continue.)"; 5,000
+  lines of exactly 98 chars -> "(Output capped. Showing lines 1-517. Use offset=518 to continue.)"; a 6,000-char line ->
   "... (line truncated to 2000 chars)". [run]
 - How each tool runs (strace, rc.5): `read` opens the file in the dsh process, no execve. `grep` and
   `glob` execve the packaged `@vscode/ripgrep` binary directly with a fixed argv, no shell and no
@@ -215,8 +215,10 @@ identical and each step's messages were the previous step's messages plus new on
   including one in `.git/`; glob listed `.env`; read opened it. [run] [src: glob.ts, grep.ts]
 - `grep`: bundled ripgrep, 250 matches inline,
   2,000 bytes per line. Verified "Found 250 of 420 matches" + full result in a spill file. [run]
-- `glob`: 100 paths, newest first. Verified "Showing 100 of 140 paths". [run]
-- `bash`: 64,000-byte per-stream tail, then spill policy. `seq 1 60000` returned 49,931 bytes. [run]
+- `glob`: 100 paths, OLDEST first (`rg --sort=modified` is ascending). Verified with files of known
+  mtimes, and "Showing 100 of 140 paths" returned the 100 oldest. [run]
+- `bash`: 64,000-byte per-stream tail, then spill policy. `seq 1 60000` returned 49,931 bytes that
+  start at 49334, so the beginning is lost. `seq 1 12000` (under 64,000) kept head and tail. [run]
 - Spill policy: 12,500 estimated tokens inline, head and tail kept, full copy on disk; `read`
   results are exempt. packages/spill/spill-policy/README.md
 - Tool-result pruner (before compaction): results over 8,192 chars keep 4,096 head + 1,024 tail.
@@ -242,7 +244,7 @@ identical and each step's messages were the previous step's messages plus new on
 
 ## Third-party hosts
 
-- 42 built-in pi-ai routes, including `fireworks` (FIREWORKS_API_KEY,
+- 42 built-in pi-ai routes in the rc.5 source, 43 in the pi-ai 1.7.0 an npm install resolves, including `fireworks` (FIREWORKS_API_KEY,
   https://api.fireworks.ai/inference) and `baseten` (BASETEN_API_KEY,
   https://inference.baseten.co/v1). No `modal` route.
   packages/llm/llm-pi-ai/src/provider-data.generated.ts [src]
@@ -273,8 +275,13 @@ identical and each step's messages were the previous step's messages plus new on
 - Requests set `store: false`. core/src/client.rs
 - Remote compaction: V2 for OpenAI and Azure, Unsupported for other custom providers (local
   compaction). model-provider/src/capabilities.rs
-- Web search is a hosted tool declared in the request. core/src/tools/hosted_spec.rs. Cached by
-  default: https://learn.chatgpt.com/docs/agent-approvals-security [doc]
+- Web search: models with `use_responses_lite` (all but gpt-5.5 in models-manager/models.json) get no
+  hosted tools (`hosted_model_tool_specs`) and use ext/web-search, which POSTs commands (search, open,
+  click, find) and recent messages to `alpha/search`, on OpenAI providers only. Unknown models get
+  fallback metadata with `use_responses_lite: false` and a hosted tool. Cached by default: https://learn.chatgpt.com/docs/agent-approvals-security [doc]
+- Metrics exporter defaults to `statsig` (https://ab.chatgpt.com/otlp/v1/metrics, release builds),
+  needs no login, follows `analytics.enabled`, default on in TUI and exec. otel/src/config.rs,
+  core/src/otel_init.rs
 - Analytics events return early without OpenAI auth; full events need Codex backend auth, API-key
   auth sends a subset. analytics/src/client.rs
 - Sandbox policy constructors set `network_access: false`; reads cover the whole disk.
@@ -299,6 +306,32 @@ identical and each step's messages were the previous step's messages plus new on
   https://code.claude.com/docs/en/llm-gateway
 - Sandbox off by default; when on, writes limited, most reads allowed, network via allowlist proxy.
   https://code.claude.com/docs/en/sandboxing
-- Cloud sessions: Anthropic-managed VM, repo cloned (or bundled and uploaded), claude.ai account
+- Cloud sessions: Anthropic-managed VM by default, or an organization's self-hosted environment; repo cloned (or bundled and uploaded), claude.ai account
   required, not available on third-party providers.
   https://code.claude.com/docs/en/claude-code-on-the-web
+
+## Full fact check, 2026-12-03
+
+Every claim in the article was checked again, against rc.5 code rather than READMEs, or by running it.
+Runs used a network namespace with no outside access, so nothing could reach a provider. New facts:
+
+- No provider account or real key was used for any number. Provider base URLs pointed at a local mock.
+- `apply` is not universal: `tools`, `session`, `system-prompt`, `agent-loop` export Service classes. [src]
+- `agent-instructions` listens on three events. `tools/result` only records the touched file; the check
+  runs after `step/end` (`session/event`). [src]
+- Title: `session-title` reacts to `user/message`; `session-title-llm` makes the model request. [src]
+- Personal instruction files are `AGENTS.md` only (`~/.dsh`, `~/.agents`); project files include
+  `AGENTS.local.md` and `CLAUDE.local.md`; without `.git` only the working directory is checked. [run]
+- A `/name` token in user input loads a skill body without the model. tool-skill/src/index.ts [src]
+- `read`: the 2,000-character limit cuts a line and continues; 51,200 bytes counts file text without line
+  numbers; the footer sits before a closing `</content>` tag. All four Figure 4 presets match. [run]
+- `write` reaches the real `/tmp`; on Linux with bwrap a shell command gets a private empty `/tmp`. [run]
+- Compaction keeps `floor((window - reserved output) x 0.16)` tokens of recent messages. [src]
+- pi-ai also has a `deepseek` provider. A turn through it carried no `dsh_*` fields. [run]
+- A DeepSeek key with another route selected caused no connection to DeepSeek in a headless turn. [run]
+- With its real address the DeepSeek API-key route also follows `GET /models`. [src]
+- Web profile turn, custom route: 41,503 / 807 / 42,186 / 43,131 bytes, 31 tools. Adds time and time zone,
+  skill catalog, install path ("implementation checkout"), and GUI URL. Connected to the mock only. [run]
+- web_search on other routes uses the DeepSeek API key, then the account sign-in. [src]
+- The `deepseek-official` capture itself used DEEPSEEK_BASE_URL, so Figure 5's first and last routes are
+  the same capture.

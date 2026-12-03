@@ -556,16 +556,17 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         <div class="answer">
           <div class="q">1. How does dsh decide which files to read?</div>
           <p>It doesn't. The model asks, one tool call at a time. <code>dsh</code> keeps no index
-            and no embeddings. It loads instruction files such as <code>AGENTS.md</code> by itself
-            and leaves every other file to <code>grep</code>, <code>glob</code>, and <code>read</code>.</p>
+            and no embeddings. It loads instruction files such as <code>AGENTS.md</code> by itself.
+            Other project files are opened by tools the model calls, usually <code>grep</code>,
+            <code>glob</code>, and <code>read</code>.</p>
           <a class="go" href="#reading">Full answer: How It Decides What to Read</a>
         </div>
         <div class="answer">
           <div class="q">2. If the model is on Fireworks, Baseten, or Modal, how does data flow?</div>
-          <p>Straight from your machine to that host. DeepSeek is not in the path, with one
-            exception: web search, if you have a DeepSeek key. Requests also get
-            smaller, because by default <code>dsh</code> adds a copy of your session log to requests
-            for DeepSeek's API and leaves it out for other providers.</p>
+          <p>Straight from your machine to that host. DeepSeek is not in that path, but a
+            web search by the model goes to DeepSeek if you have a DeepSeek key or sign-in. Requests also get smaller, because the part of
+            <code>dsh</code> that talks to DeepSeek's API adds a copy of your session log by default,
+            and the part for other providers doesn't.</p>
           <a class="go" href="#hosts">Full answer: Swapping the Model Host</a>
         </div>
         <div class="answer">
@@ -581,9 +582,11 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <p>
         Because the source is open, these answers can be checked. For this article,
         <code>dsh</code> 0.2.2-rc.5 (the <code>latest</code> release on npm) ran in a small test
-        project against a fake model server on localhost, and every request it sent was saved. The
-        byte counts below come from those captures. Other claims come from the source code or vendor
-        docs, linked where they appear.
+        project with made-up API keys, and every provider's address was pointed at a fake model server
+        on localhost. The byte counts below are the sizes of the requests that server received. No
+        provider was contacted, so they show what <code>dsh</code> sends and nothing about how a
+        provider responds. Other claims come from the source code or vendor docs, linked in the text
+        or in the references.
       </p>
     </section>
 
@@ -647,8 +650,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       </p>
       <p>
         Two settings decide what it refuses. The <strong>sandbox mode</strong> limits which files a
-        tool can change: none (<code>read-only</code>), those in your project and the system's
-        temporary folders (<code>workspace-write</code>), or any
+        tool can change: none (<code>read-only</code>), those in your project and temporary folders (<code>workspace-write</code>), or any
         (<code>danger-full-access</code>). The <strong>approval policy</strong> covers a call that
         needs more than the sandbox mode allows. With <code>ask</code>, you get to approve or reject
         it. With <code>never</code>, it is rejected without asking you. New sessions start with
@@ -659,16 +661,16 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <p>
         The four boxes inside <code>dsh</code> in Figure 2 are each a
         <strong>plugin</strong>. The <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/architecture.md">architecture document</a>
-        says every part of the product is one. A plugin is a package of code with a setup function
-        called <code>apply</code>. When <code>dsh</code> loads the plugin, it calls
-        <code>apply</code> once and passes in an object, <code>ctx</code>, that connects the plugin to
-        the others. Through <code>ctx</code>, a plugin can do three things:
+        says every part of the product is one. A plugin is a package of code with a setup function, usually called
+        <code>apply</code>. (Some core plugins, such as <code>tools</code>, use a class constructor
+        instead.) When <code>dsh</code> loads the plugin, it runs that function and passes in an
+        object, <code>ctx</code>, that connects the plugin to the others. Through <code>ctx</code>, a plugin can do three things:
       </p>
       <ul>
         <li><strong>Provide something others use.</strong> The <code>tools</code> plugin provides the
           tool list, which other plugins reach as <code>ctx.tools</code>.</li>
         <li><strong>Add to what another plugin provides.</strong> The <code>tool-fs</code> plugin
-          adds <code>read</code>, <code>write</code>, and <code>edit</code> by calling
+          adds file tools such as <code>read</code>, <code>write</code>, and <code>edit</code> by calling
           <code>ctx.tools.register</code>.</li>
         <li><strong>Respond to an event.</strong> As <code>dsh</code> works, it announces events such
           as "a step is about to start" or "a tool has returned". With <code>ctx.on</code>, a plugin
@@ -678,7 +680,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         Events are how something can happen without the model asking for it. A tool runs because the
         model called it. A function registered for an event runs because <code>dsh</code> reached
         that point. The <code>agent-instructions</code> plugin works this way. It loads
-        <code>AGENTS.md</code> files, which hold instructions for agents, using two events:
+        <code>AGENTS.md</code> files, which hold instructions for agents, mainly through two events:
       </p>
       <code class="code-block"><span class="cm">// simplified from agent-instructions</span>
 <span class="key">export function</span> apply(ctx, config) {
@@ -691,8 +693,9 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
 
   <span class="cm">// after each tool call</span>
   ctx.on(<span class="str">'tools/result'</span>, (call, result) =&gt; {
-    <span class="cm">// after a read, write, or edit, check</span>
-    <span class="cm">// that file's folder for AGENTS.md</span>
+    <span class="cm">// after a read, write, or edit, note the</span>
+    <span class="cm">// file. When the step ends, check its</span>
+    <span class="cm">// folder for AGENTS.md</span>
   })
 }</code>
       <p>In order, this is what happens:</p>
@@ -704,9 +707,9 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
           <code>AGENTS.md</code> files from disk and hands back a message with their contents. The
           loop writes that message to the session log, so it is part of the first request.</li>
         <li><strong>The model calls <code>read</code>.</strong> When the tool returns,
-          <code>tools/result</code> is announced. The second function checks the folder of the file
-          that was read. If there is an <code>AGENTS.md</code> the model hasn't seen, it is queued for
-          the next step.</li>
+          <code>tools/result</code> is announced, and the second function notes which file was read.
+          When the step ends, the plugin checks that file's folder. If there is an
+          <code>AGENTS.md</code> the model hasn't seen, it is queued for the next step.</li>
       </ol>
       <p>
         The loop doesn't know which plugins are listening, so one can be removed without touching the
@@ -717,10 +720,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <div class="table-wrap">
         <table class="data-table">
           <tr><th>Plugin</th><th>What it does</th><th>How it connects</th></tr>
-          <tr><td><code>tool-fs</code></td><td>Adds <code>read</code>, <code>write</code>, and <code>edit</code></td><td>Adds to the tool list</td></tr>
+          <tr><td><code>tool-fs</code></td><td>Adds file tools such as <code>read</code>, <code>write</code>, and <code>edit</code></td><td>Adds to the tool list</td></tr>
           <tr><td><code>llm-pi-ai</code></td><td>Sends requests to hosts such as Fireworks</td><td>Adds to the model adapters</td></tr>
           <tr><td><code>session-log-deepseek</code></td><td>Copies the session log into requests to DeepSeek</td><td>Adds a field to those requests</td></tr>
-          <tr><td><code>session-title</code></td><td>Asks the model for a session title</td><td>Event: your message was logged</td></tr>
+          <tr><td><code>session-title</code></td><td>Sets the session's title, which a second plugin, <code>session-title-llm</code>, asks the model for</td><td>Event: your message was logged</td></tr>
           <tr><td><code>compaction-basic</code></td><td>Summarizes old history when it gets too long</td><td>Event: a step is about to start</td></tr>
         </table>
       </div>
@@ -762,10 +765,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
   <span class="key">name</span>: <span class="str">'@deepseek-ai/dsh-llm-deepseek-api-key'</span></code>
       <p>
         Each entry is one plugin. <code>name</code> is the package to load, <code>config</code> holds
-        the settings passed to its <code>apply</code>, and <code>id</code> is the label you use to
+        the settings passed to its setup function, and <code>id</code> is the label you use to
         change the entry. Entries can load in any order, because each plugin declares what it needs and
         Cordis waits until that is available. You don't
-        edit this list directly. Your changes go in a separate file, one per profile, and
+        edit this list directly. Your changes go in a separate patch file for that profile, and
         <code>dsh</code> applies them on top. For example, this turns off the session log copy:
       </p>
       <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
@@ -786,7 +789,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <p>
         In the web profile, a <strong>preset</strong> picks what one agent can do. It is a second,
         shorter list of plugins that load for that agent only. The default, <code>standard</code>,
-        has the full tool set. <code>minimal</code> leaves out the search, read, and edit tools and
+        has the usual tool set. <code>minimal</code> leaves out the text search, read, and edit tools and
         gives the model a shell. It also leaves out <code>agent-instructions</code>, so
         <code>AGENTS.md</code> isn't loaded. The same harness can behave quite differently from
         session to session.
@@ -799,8 +802,9 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         turns a step into an HTTP request for that route. <code>dsh</code> has two kinds: its own
         DeepSeek adapter, and one backed by
         <a href="https://github.com/earendil-works/pi">pi-ai</a>, the provider library from the
-        <a href="../pi-agent/">pi agent</a>, for everyone else. Which of the two handles your
-        request decides most of what leaves your machine.
+        <a href="../pi-agent/">pi agent</a>, for every other route. DeepSeek is also one of the
+        providers pi-ai knows, so its API can be reached through either one. Which of the two handles
+        your request decides most of what leaves your machine.
       </p>
     </section>
 
@@ -830,7 +834,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         </div>
         <div class="figure-detail" id="turn-detail" aria-live="polite"></div>
         <div class="figure-caption">
-          Request sizes are from the capture on a custom third-party route. Event counts are from the
+          Request sizes are from the capture on a custom third-party route, with the headless profile. Event counts are from the
           session log file that run left on disk.
         </div>
       </div>
@@ -875,6 +879,12 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         no difference to this question, but if you next asked for a change to the discount, the model
         would already know not to round.
       </p>
+      <p>
+        These sizes are from the one-shot <code>headless</code> command. The same question asked in the
+        web app sent more. Its first request was 41.5&nbsp;KB and had 31 tools, and it also carried the
+        local time and time zone, a list of available skills, the folder <code>dsh</code> is installed
+        in, and the address of the web page.
+      </p>
 
       <h3>How a result gets into the next request</h3>
       <p>
@@ -901,10 +911,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <h3>Every step resends the history</h3>
       <p>
         The API is stateless, so each step sends the whole history again, rebuilt from the local
-        log. That is why the requests in the figure grow from 24.9 to 26.5&nbsp;KB. When the history
+        log. That is why the requests in Figure 3 grow from 24.9 to 26.5&nbsp;KB. When the history
         nears the model's limit, at 80% of the context window at the latest, a plugin asks the model the
         session last used to <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/compaction/compaction-basic/README.md">summarize
-        the older part</a> and keeps the most recent 16% as it was.
+        the older part</a> and keeps the newest messages as they were, up to about 16% of the window.
       </p>
     </section>
 
@@ -923,9 +933,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         The <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/context/agent-instructions/README.md"><code>agent-instructions</code></a>
         plugin reads files before the model has asked for any, because it runs when a step is about to
         start (<a href="#plugins">How a plugin works</a>). It finds the project root by walking up to the nearest
-        <code>.git</code>, then loads every <code>AGENTS.md</code> and <code>CLAUDE.md</code> from
-        there down to your working directory, after any personal ones in <code>~/.dsh</code> and
-        <code>~/.agents</code>. The project files and the personal files each get a 64&nbsp;KiB
+        <code>.git</code>, then loads the <code>AGENTS.md</code> and <code>CLAUDE.md</code> files,
+        and their <code>.local.md</code> versions, from there down to your working directory. Without a
+        <code>.git</code> it looks only in the working directory. A personal <code>AGENTS.md</code> in
+        <code>~/.dsh</code> or <code>~/.agents</code> loads first. The project files and the personal files each get a 64&nbsp;KiB
         budget, and when a group is over budget the broadest files are dropped first. Instruction
         files in deeper folders load only after the model uses <code>read</code>,
         <code>write</code>, or <code>edit</code> on something in or below that folder, as in Figure 3.
@@ -935,7 +946,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         Two things look like file loading and are not. Typing <code>@src/app.ts</code> in the web UI
         completes a path, and the docs are explicit that choosing one "never reads or attaches file
         contents". Skills work in a similar way: the model sees their names and descriptions, and a
-        skill's body loads only when it asks for it.
+        skill's body loads only when it asks for it or you type <code>/</code> and the skill's name.
       </p>
 
       <h3>Search first, then read</h3>
@@ -975,9 +986,9 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
 
       <h3>How much one call returns</h3>
       <p>
-        <code>read</code> stops at whichever limit it hits first: 2,000 lines, 2,000 characters on
-        any one line, or 51,200 bytes in total. The result ends with a line telling the model where
-        to continue. Try a few file shapes.
+        <code>read</code> returns up to 2,000 lines or 51,200 bytes of file text, whichever comes first,
+        and cuts any line at 2,000 characters. The result ends with a note telling the model where to
+        continue. Try a few file shapes.
       </p>
 
       <div class="figure" id="reading-demo">
@@ -999,8 +1010,8 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         </div>
         <div class="figure-caption">
           Computed with the same rules as <code>read-render.ts</code>, assuming one byte per
-          character. The "Short lines" and "Log file" presets were run through the real tool too. It
-          returned 2,000 and 518 lines.
+          character. All four presets were also run through the real tool, and the note at the end
+          matched each time.
         </div>
       </div>
 
@@ -1011,16 +1022,17 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       </p>
       <p>
         Other tools have their own limits. <code>grep</code> shows 250 matches and <code>glob</code>
-        shows 100 paths, newest first. Anything else over about 12,500 tokens, such as a long test
-        run, is cut to its beginning and end. In each case the full output is saved to a file on your
+        shows 100 paths, oldest first, so a long list leaves out the most recently changed files.
+        Anything else over about 12,500 tokens is cut to its beginning and end. Shell output has an
+        earlier limit: past 64,000 bytes, such as in a long test run, only the end is kept. In each case the full output is saved to a file on your
         disk and the model is told the path, so it can search the saved copy with another tool call.
         Nothing over the limit is sent unless the model goes back for it.
       </p>
 
       <h3>What is it allowed to open?</h3>
       <p>
-        Almost anything you can. The sandbox modes cover file changes, and reading is left alone. In
-        the test run, <code>read</code> opened <code>/etc/hostname</code>, well outside the project,
+        Almost anything you can. The sandbox modes cover file changes, and reading is left alone. In a test
+        run, <code>read</code> opened <code>/etc/hostname</code>, well outside the project,
         with no prompt. A shell command reached a server over the network. Writing outside the
         project failed from both the shell and the <code>write</code> tool. The
         <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/subsystems/sandbox.md">sandbox
@@ -1043,8 +1055,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <h2 id="hosts">Swapping the Model Host</h2>
       <p>
         DeepSeek's models are available from several companies, and <code>dsh</code> is not tied to
-        DeepSeek's API or even to DeepSeek's models. To see what changes, the same question was run
-        through five setups. The figure shows the actual size and contents of each request.
+        DeepSeek's API or even to DeepSeek's models. To see what changes, <code>dsh</code> was configured for
+        each route with a made-up key, and the same question was asked with the provider's address
+        replaced by the fake server. No Fireworks, Baseten, or Modal account was involved. Figure 5 shows
+        the size and contents of each request <code>dsh</code> built.
       </p>
 
       <div class="figure" id="hosts-demo">
@@ -1060,9 +1074,10 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
           <div class="table-wrap"><table class="data-table" id="hosts-table"></table></div>
         </details>
         <div class="figure-caption">
-          Content-Length of each request, dsh 0.2.2-rc.5, headless profile. All requests went to a
-          local fake server, so this shows what <code>dsh</code> sends and nothing about how a
-          provider behaves. Session logs grow with file contents and output, so real sessions will
+          Content-Length of each request a local fake server received, dsh 0.2.2-rc.5, headless
+          profile. The first and last routes share one capture, because pointing the DeepSeek adapter
+          at another address is how its requests were recorded. With DeepSeek's real address,
+          <code>dsh</code> also fetches DeepSeek's model list. Session logs grow with file contents and output, so real sessions will
           be larger.
         </div>
       </div>
@@ -1086,26 +1101,27 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
       <code class="code-block"><span class="cm"># ~/.dsh/profiles/web/cordis.patch.yml</span>
 - <span class="key">id</span>: session-log-deepseek
   <span class="key">config</span>:
-    <span class="key">enabled</span>: <span class="str">false</span>          <span class="cm"># 171 KB per turn down to 101 KB</span>
+    <span class="key">enabled</span>: <span class="str">false</span>          <span class="cm"># test turn: 171 KB to 101 KB</span>
 - <span class="key">id</span>: plugin-package-inventory-deepseek
-  <span class="key">disabled</span>: <span class="str">true</span>           <span class="cm"># down to 78 KB</span></code>
+  <span class="key">disabled</span>: <span class="str">true</span>           <span class="cm"># then to 78 KB</span></code>
       <p>
         Much of that log repeats what the request already carries as model input, since DeepSeek's
         API has to see your prompt to answer it. The additions are the parts outside the model's
         view and the fact that it arrives as a structured record of the whole session.
       </p>
       <p>
-        On third-party routes neither field exists. The pi-ai adapter doesn't implement them, and the
-        captures show none. What remains is an ordinary chat request with a
+        On pi-ai routes neither field exists. The adapter doesn't implement them, and the captures show
+        none. That includes pi-ai's own <code>deepseek</code> provider, so the adapter decides this and
+        not the destination. What remains is an ordinary chat request with a
         <code>deepseek-harness</code> user agent, plus, on the Fireworks and Baseten routes, a
         session ID that lets the host send related requests to the same server. A system call trace
         of a full turn on the custom route, with telemetry left at its default, showed connections to
-        the model server and nowhere else.
+        the model server and nowhere else, both in the headless command and in the web app.
       </p>
 
       <h3>Fireworks, Baseten, and Modal</h3>
       <p>
-        Fireworks and Baseten are two of 42 built-in providers, so an API key is enough. Modal isn't
+        Fireworks and Baseten are two of more than 40 built-in providers, so an API key is enough. Modal isn't
         in the list. There you run your own model server, for example vLLM, and add it as a custom
         route.
       </p>
@@ -1149,7 +1165,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         There are two ways to point <code>dsh</code> at another host, and they don't send the same
         data. Adding a provider uses the pi-ai adapter. Setting <code>DEEPSEEK_BASE_URL</code> keeps
         the DeepSeek adapter and changes only the address, so the session log copy and package list
-        go to the new host. Select "DeepSeek adapter, other URL" in the figure to see it. The wire
+        go to the new host. Select "DeepSeek adapter, other URL" in <a href="#hosts-demo">Figure 5</a> to see it. The wire
         reference states this directly: a gateway chosen through <code>baseURL</code> "receives the
         same values as the official endpoint".
       </p>
@@ -1167,8 +1183,9 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         The query came from the model. The <code>ori_question</code> field is the user's own prompt,
         cut to 128 characters, and <code>sendOriginalQuestion: false</code> removes it. Without any
         DeepSeek credential, <code>dsh</code> leaves <code>web_search</code> out of the tool list, so
-        a setup with only a Fireworks key has no reason to contact DeepSeek during a turn. (Feedback is
-        the exception. Submitting it uploads the session up to that point.) By default
+        a setup with only a Fireworks key has no reason to contact DeepSeek during a turn. Outside a turn, two other things do. Submitting feedback
+        uploads the session up to that point, and if you sign in to a DeepSeek account, the web app
+        checks it for notifications. By default
         <code>web_fetch</code> downloads pages directly from your machine.
       </p>
     </section>
@@ -1223,7 +1240,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         On the last point the three differ most.
         <a href="https://learn.chatgpt.com/docs/cloud">Codex cloud</a> and
         <a href="https://code.claude.com/docs/en/claude-code-on-the-web">Claude Code cloud sessions</a>
-        run on the vendor's machines and need a ChatGPT or claude.ai account, so they aren't
+        run on the vendor's machines by default and need a ChatGPT or claude.ai account, so they aren't
         available with only a third-party model key. The <code>dsh</code> repository ships no hosted
         runner. You can run the <code>dsh</code> host on your own server and open its web page
         through a <a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/user/guide/public-deployments.md">reverse
@@ -1236,12 +1253,12 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
           <tr><th></th><th>dsh</th><th>Codex CLI</th><th>Claude Code</th></tr>
           <tr><td>Finds code with</td><td><code>grep</code> and <code>glob</code> tools, bundled ripgrep</td><td>The shell, with a prompt that prefers <code>rg</code></td><td><code>find</code> and <code>grep</code> in Bash on macOS, Linux, and WSL; Grep and Glob tools on Windows</td></tr>
           <tr><td>Opens files with</td><td><code>read</code>, 2,000 lines or 51,200 bytes</td><td>The shell</td><td>Read, 25,000 tokens by default</td></tr>
-          <tr><td>Loads without asking</td><td><code>AGENTS.md</code> and <code>CLAUDE.md</code>, nested ones when touched</td><td><code>AGENTS.md</code> from root to working directory, 32&nbsp;KiB</td><td><code>CLAUDE.md</code> (or <code>AGENTS.md</code>), nested ones when touched, plus memory and git state</td></tr>
+          <tr><td>Loads without asking</td><td><code>AGENTS.md</code> and <code>CLAUDE.md</code>, nested ones when touched</td><td><code>AGENTS.md</code> from root to working directory, 32&nbsp;KiB</td><td><code>CLAUDE.md</code>, or <code>AGENTS.md</code> if there is none, nested ones when touched, plus memory and git state</td></tr>
           <tr><td>Model APIs spoken</td><td>Anthropic Messages, OpenAI Chat Completions and Responses, Gemini, and others through pi-ai</td><td>OpenAI Responses only</td><td>Anthropic Messages, Bedrock, Google Cloud</td></tr>
           <tr><td>Other vendors' models</td><td>Built in</td><td>If the host offers the Responses API</td><td><a href="https://code.claude.com/docs/en/llm-gateway">Not supported</a> by Anthropic</td></tr>
           <tr><td>Shell sandbox by default</td><td>Writes limited, network open</td><td>Writes limited, <a href="https://learn.chatgpt.com/docs/agent-approvals-security">network off</a></td><td><a href="https://code.claude.com/docs/en/sandboxing">Off</a>; permission modes decide what runs. When on, writes limited and network allowlisted</td></tr>
           <tr><td>Session record on disk</td><td><code>~/.dsh/sessions</code>, compressed</td><td><code>~/.codex/sessions</code></td><td><code>~/.claude/projects</code>, plaintext, 30 days by default</td></tr>
-          <tr><td>Transcript sent to the vendor outside model input</td><td>On by default on DeepSeek routes, none on others</td><td>Session logs go with feedback when you include them. With an OpenAI login, usage analytics events are sent</td><td>Only if you <a href="https://code.claude.com/docs/en/data-usage">choose to share it</a></td></tr>
+          <tr><td>Transcript sent to the vendor outside model input</td><td>On by default on DeepSeek routes, none on others</td><td>Session logs go with feedback when you include them. Usage metrics are on by default</td><td>Only if you <a href="https://code.claude.com/docs/en/data-usage">choose to share it</a></td></tr>
         </table>
       </div>
       <p>
@@ -1294,7 +1311,7 @@ button.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
         <a href="https://code.claude.com/docs/en/how-claude-code-works">how it works</a>,
         <a href="https://code.claude.com/docs/en/tools-reference">tools</a>, and
         <a href="https://code.claude.com/docs/en/data-usage">data usage</a>.
-        Vendor docs were read on December 2, 2026.
+        Vendor docs were read on December 2 and 3, 2026.
       </p>
       <p style="margin-top: 0.8rem;">
         Not affiliated with DeepSeek, OpenAI, Anthropic, Fireworks, Baseten, or Modal. Request
@@ -1598,7 +1615,7 @@ function canvasPoint(canvas, e, w, h) {
 
   const stages = [
     { btn: 'Overview', title: 'How one step works',
-      text: 'A step starts at 1. If the reply is a tool call, it continues through 3 and 4, and the next step begins. A turn ends when a reply has no tool call.' },
+      text: 'A step starts at 1. If the reply is a tool call, it continues through 3 and 4, and the next step begins. A turn normally ends when a reply has no tool call.' },
     { btn: '1. Build the request', title: 'Two parts make up every request',
       text: 'The loop takes the system prompt and tool list from prompt assembly, and the messages so far from the session log.' },
     { btn: '2. Ask the model', title: 'The request goes to the model host',
@@ -1722,7 +1739,7 @@ function canvasPoint(canvas, e, w, h) {
     { a: 1, b: 2, t: 'run ripgrep', n: 22, kb: '', title: 'dsh runs the search locally', body: 'The bundled ripgrep finds 3 matching lines in 2 files. Both results are written to the log before anything is sent.', left: 'Left so far: same as before.' },
     { a: 1, b: 3, t: 'request 2', n: 23, kb: '25.6 KB', title: 'Second model request', body: 'The whole history again, plus the search results. grep returns the text of matching lines, so source code is now leaving the machine.', left: 'New: 3 matching lines of code and 2 file paths.' },
     { a: 3, b: 1, t: 'call read', n: 24, kb: '', title: 'The model asks for one file', body: 'It asks to read src/pricing/discount.js. It chose that file from the search result.', left: 'Left so far: same as before.' },
-    { a: 1, b: 2, t: 'read discount.js, AGENTS.md', n: 29, kb: '', title: 'dsh reads the file, then checks its folder', body: 'dsh reads discount.js, and its contents become the tool result. Because a read in src/pricing/ returned, the agent-instructions plugin also checks that folder for instructions the model has not seen. It finds src/pricing/AGENTS.md. Both go in the next request.', left: 'Left so far: same as before.' },
+    { a: 1, b: 2, t: 'read discount.js, AGENTS.md', n: 29, kb: '', title: 'dsh reads the file, then checks its folder', body: 'dsh reads discount.js, and its contents become the tool result. Because a read in src/pricing/ returned, the agent-instructions plugin then checks that folder for instructions the model has not seen. It finds src/pricing/AGENTS.md. Both go in the next request.', left: 'Left so far: same as before.' },
     { a: 1, b: 3, t: 'request 3', n: 31, kb: '26.5 KB', title: 'Third model request', body: 'The history, plus discount.js with line numbers, plus src/pricing/AGENTS.md as a separate message. The model now has the rules for that folder along with the code.', left: 'New: all of discount.js and src/pricing/AGENTS.md.' },
     { a: 3, b: 0, t: 'answer', n: 34, kb: '', title: 'The answer comes back', body: 'The model replies with text and no tool calls, so dsh closes the turn. The log on disk now holds 34 events and can rebuild every request above.', left: 'checkout.js was never opened. Only its two matching lines left.' }
   ];
@@ -1918,13 +1935,13 @@ function canvasPoint(canvas, e, w, h) {
     const gx = 200, gw = 490;
     gauge(gx, 44, gw, 'Lines returned', r.shown, MAX_LINES, r.binding === 'lines',
       r.shown.toLocaleString('en-US') + ' / 2,000');
-    gauge(gx, 106, gw, 'Bytes returned', r.bytes, MAX_BYTES, r.binding === 'bytes',
+    gauge(gx, 106, gw, 'Bytes of file text', r.bytes, MAX_BYTES, r.binding === 'bytes',
       r.bytes.toLocaleString('en-US') + ' / 51,200');
     gauge(gx, 168, gw, 'Characters kept per line', Math.min(chars, MAX_CHARS), MAX_CHARS, chars > MAX_CHARS,
       Math.min(chars, MAX_CHARS).toLocaleString('en-US') + ' / 2,000');
 
     // footer as the model sees it
-    label(ctx, 'The last line the model sees', gx, 236, '600 12px ' + SANS, INK);
+    label(ctx, 'The note at the end of the result', gx, 236, '600 12px ' + SANS, INK);
     box(ctx, gx, 246, gw, 34, 5, '#1E2338', null);
     label(ctx, r.footer, gx + 12, 268, '11.5px ' + MONO, '#E4E7F2');
 
@@ -2190,7 +2207,7 @@ function canvasPoint(canvas, e, w, h) {
       first: [
         [[['local', 'Node process']], 'The loop is a plugin in the dsh process. No server-side agent exists.'],
         [[['local', 'grep, glob, read']], 'A bundled ripgrep and a read tool run on your machine. Results go into the next request.'],
-        [[['local', 'sandboxed shell']], 'Child processes run under bwrap, Landlock, Seatbelt, or a Windows ACL runner. Writes are limited to the workspace. Reads and network are not limited.'],
+        [[['local', 'sandboxed shell']], 'Shell commands run under bwrap, Landlock, Seatbelt, or a Windows ACL runner. Writes are limited to the workspace and temporary folders. Reads and network are not limited.'],
         [[['local', '~/.dsh/sessions'], ['host', 'log copy']], 'Saved locally as compressed JSONL. On DeepSeek routes a copy is uploaded with model requests unless you turn it off.'],
         [[['host', 'DeepSeek API']], 'An API key or a DeepSeek account sign-in. The default model is deepseek-flash.'],
         [[['host', 'same model']], 'dsh decides when to summarize and sends one extra request to the model the session last used.'],
@@ -2201,7 +2218,7 @@ function canvasPoint(canvas, e, w, h) {
       ],
       third: {
         3: [[['local', '~/.dsh/sessions']], 'Saved locally. The pi-ai adapter sends no copy.'],
-        4: [[['host', 'Fireworks, Modal...']], 'Any of 42 built-in providers, or a custom endpoint, including one on localhost.'],
+        4: [[['host', 'Fireworks, Modal...']], 'Any of more than 40 built-in providers, or a custom endpoint, including one on localhost.'],
         6: [[['vendor', 'DeepSeek Search', 'd']], 'Offered only if a DeepSeek credential is present. Sends the query and up to 128 characters of your prompt to DeepSeek.'],
         8: [[['vendor', 'with feedback', 'd']], 'Same rule on every route: session data is exported only after you give feedback.']
       }
@@ -2214,17 +2231,18 @@ function canvasPoint(canvas, e, w, h) {
         [[['local', '~/.codex/sessions']], 'Saved locally as rollout files. Responses requests set store: false.'],
         [[['host', 'OpenAI']], 'Through a ChatGPT sign-in or an OpenAI API key.'],
         [[['host', 'remote compaction']], 'For OpenAI and Azure, Codex uses a compaction feature of the Responses API.'],
-        [[['host', 'hosted tool']], 'Declared as a hosted tool in the request and run by the model host. Cached results by default.'],
-        [[['local', 'shell only', 'x']], 'There is no separate fetch tool among its tool handlers. A shell command can download pages if you allow network.'],
-        [[['vendor', 'analytics events']], 'Sent with a ChatGPT sign-in. API-key logins send a subset. A config setting turns analytics off.'],
-        [[['vendor', 'Codex cloud', 'd']], 'Tasks run on OpenAI machines against a connected repository. Requires a ChatGPT sign-in.']
+        [[['vendor', 'OpenAI search', 'd']], 'For most current models, a web tool in Codex sends the query and recent messages to an OpenAI search endpoint. Results come from a cache by default.'],
+        [[['vendor', 'OpenAI web tool', 'd']], 'The same web tool can open a page, and OpenAI retrieves it. A shell command can also download pages if you allow network.'],
+        [[['vendor', 'usage metrics']], 'Metrics are sent by default. A ChatGPT sign-in adds analytics events, and an API-key login adds some of them. A config setting turns both off.'],
+        [[['vendor', 'Codex cloud', 'd']], 'Tasks run on OpenAI machines, on a connected repository if you choose one. Requires a ChatGPT sign-in.']
       ],
       third: {
         4: [[['host', 'Responses endpoint']], 'A custom provider must speak the OpenAI Responses API. Chat Completions is rejected with an error. Ollama and LM Studio are built in.'],
         5: [[['host', 'ordinary request']], 'Custom providers get local compaction: Codex writes the summary prompt and sends it as a normal request.'],
-        6: [[['host', 'if host supports it', 'd']], 'Still declared as a hosted tool, so it works only if your model host runs it.'],
-        8: [[['vendor', 'needs a login', 'd']], 'Without an OpenAI login, the analytics sender returns before sending.'],
-        9: [[['vendor', 'Codex cloud', 'd']], 'Unchanged. It still needs a ChatGPT sign-in and uses OpenAI models.']
+        6: [[['host', 'if host supports it', 'd']], 'For a model Codex has no settings for, search is declared as a hosted tool in the request, so it works only if your model host runs it.'],
+        7: [[['local', 'shell only', 'x']], 'The web tool is for OpenAI providers by default. A shell command can download pages if you allow network.'],
+        8: [[['vendor', 'usage metrics']], 'Metrics still go to OpenAI by default. Analytics events need an OpenAI login. A config setting turns both off.'],
+        9: [[['vendor', 'Codex cloud', 'd']], 'Unchanged. It still needs a ChatGPT sign-in.']
       }
     },
     claude: {
@@ -2238,7 +2256,7 @@ function canvasPoint(canvas, e, w, h) {
         [[['vendor', 'Anthropic search', 'd']], 'Runs on Anthropic\'s search backend, which is not configurable. MCP servers can add others.'],
         [[['local', 'fetch'], ['host', 'page reader'], ['vendor', 'hostname check']], 'A separate model call reads the page and answers a question about it. The hostname is checked against a blocklist at api.anthropic.com first.'],
         [[['vendor', 'metrics']], 'On by default on the Claude API. Metrics never include code, prompts, or file paths. DISABLE_TELEMETRY=1 turns them off.'],
-        [[['vendor', 'cloud sessions', 'd']], 'An Anthropic-managed VM clones your repository. Requires a claude.ai account.']
+        [[['vendor', 'cloud sessions', 'd']], 'By default, an Anthropic-managed VM clones your repository. Requires a claude.ai account.']
       ],
       third: {
         4: [[['host', 'Bedrock, Foundry...']], 'Claude models on a cloud provider. Anthropic does not support routing Claude Code to non-Claude models.'],
